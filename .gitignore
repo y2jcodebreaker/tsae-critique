@@ -1,0 +1,22 @@
+# Third-party papers — downloaded material, not ours to redistribute.
+# Fetch with: arxiv.org/abs/2511.05541 (T-SAE), plus the IDs in code/README.md
+paper/
+
+# Homework lives elsewhere; it ended up in this folder by accident and the
+# course forbids AI assistance on it, so it stays out of this repository.
+CSCI567_HW1_submission/
+CSCI567_HW1_submission.zip
+
+# Model weights, activations, caches — regenerate with code/
+hf/
+ckpt/
+*.pt
+*.npz
+*.safetensors
+
+# Build artefacts and generated documents
+__pycache__/
+*.pyc
+*.docx
+*.pdf
+.DS_Store

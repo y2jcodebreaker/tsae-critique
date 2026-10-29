@@ -1,0 +1,401 @@
+UPDATE - 23 OCT. FOLLOW-UP LITERATURE READ, RELEASED FILES AUDITED, THREE
+EXPERIMENTS RUN.
+
+Replaces both of today's earlier updates. Everything below is checked against
+source. Where the project's own predictions failed, it says so.
+
+
+================================================================================
+PART 1 - EVERY PAPER CITING T-SAE HAS NOW BEEN CHECKED
+================================================================================
+
+24 papers cite T-SAE (https://arxiv.org/abs/2511.05541). The eight most relevant
+were read in full. Three of them change the project.
+
+
+A REPLICATION EXISTS, AND IT PARTLY FAILS
+
+Persistent Sparse Autoencoders (https://arxiv.org/abs/2607.17117), from
+Cambridge and Oxford, uses T-SAE as a comparison method at EXACTLY the paper's
+setup - same two models, same layers, same dataset, same dictionary size, same
+sparsity, same 20/80 split. Each of those was verified. Two numbers come out
+different:
+
+                                  T-SAE paper    Their replication
+    Pythia, smoothness high half      0.09              0.18
+    Pythia, smoothness low  half      0.17              0.11
+    Gemma, reconstruction quality     0.75              0.62
+    Gemma, same for the baseline      0.76              0.72
+
+Lower smoothness means smoother. The paper's central claim is that the high half
+is smoother than the low half (0.09 vs 0.17). In the replication it is the other
+way round. And on Gemma, where the paper reports no reconstruction cost at all,
+the replication shows T-SAE losing about 0.10 against the plain baseline.
+
+Same paper, section 5.1: it measures how long a feature's signal actually lasts
+inside the model and reports that "the Temporal SAE's predefined high-level and
+low-level groups are not clearly separated by empirical persistence." The
+smoothness score improves while the property it is supposed to stand for does
+not.
+
+
+T-SAE FAILS BADLY ON A GENERALISATION TEST
+
+Chunk-Level SAEs (https://arxiv.org/abs/2609.35521), from HKU and Tencent,
+compares methods on detecting reasoning in text:
+
+  - T-SAE is BEST OF ALL METHODS at spotting reasoning in the original wording
+  - T-SAE scores 25.9% once the giveaway words are removed, against 46.6% for
+    the plain baseline - roughly half
+
+Best on the original text, worst once the surface signal is stripped away.
+
+
+A RIVAL PAPER FROM THE SAME CONFERENCE UNDERCUTS THE PREMISE
+
+Priors in Time (https://arxiv.org/abs/2511.01836), from Harvard, the Kempner
+Institute and Goodfire, appeared four days before T-SAE, at the same conference,
+on the same model and the same layer. Neither paper cites the other. Its key
+measurement: take a word's internal signal, project it onto the previous 500
+words, and about 80% of it comes back.
+
+Slow, context-carrying information is therefore not hidden structure that needs
+a clever loss to surface. It is the large and easily available part of the
+signal.
+
+
+OTHER USEFUL MATERIAL
+
+  - The video follow-up (https://arxiv.org/abs/2604.03919), peer-reviewed at ACM
+    Multimedia 2026 with three random seeds, extends T-SAE to video and states
+    plainly that the contrastive and Matryoshka objectives "compete with
+    reconstruction for the SAE's limited sparse capacity." Reconstruction drops
+    0.454 to 0.320.
+
+  - A critical survey (https://arxiv.org/abs/2610.20139) puts the confound in
+    print: "repeated lexical forms can be temporally stable, and a linguistically
+    important contrast can be predictable." Smoothness is not meaning.
+
+  - Turn-Averaged SAEs (https://arxiv.org/abs/2606.28548), from Anthropic, cites
+    established work showing that models concentrate summary information at
+    particular positions - the full stop ending a sentence, the last word of a
+    name. Useful support for the point about their probes reading the last words
+    of each document.
+
+  - Do SAEs Capture Concept Manifolds? (https://arxiv.org/abs/2604.28119) is by
+    the SAME FIRST AUTHOR as T-SAE and shows that comparing feature DIRECTIONS is
+    the wrong tool for judging how features group. An earlier measurement in this
+    project used exactly that tool, so it has been withdrawn (see Part 2).
+
+
+================================================================================
+PART 2 - THEIR RELEASED FILES WERE AUDITED
+================================================================================
+
+ONLY ONE OF THEIR THREE TEST DATASETS ACTUALLY RUNS
+
+Their code was checked line by line against what each dataset contains:
+
+  - FineFineWeb - works.
+
+  - MMLU - fails twice. The script filters by ten topic names that are
+    FineFineWeb categories; MMLU's 57 subjects contain NONE of them, so the
+    filter returns an empty set. It then asks for a "text" column that MMLU does
+    not have.
+
+  - Wikipedia - fails. The script asks for a "domain" column this dataset does
+    not have.
+
+Two of the three probing results in the paper therefore cannot be reproduced
+from the released code at all. The giveaway is that those ten topic names are
+FineFineWeb-specific and were pasted into a code path shared by all three
+datasets.
+
+
+THE RELEASED MODEL IS NOT THE ONE ITS CONFIG DESCRIBES
+
+The checkpoint was downloaded and inspected. The final ae.pt file is
+byte-for-byte identical to the 40,000-step snapshot, while its own config file
+says training was set to run for 200,000 steps. All seven stored pieces compare
+exactly equal.
+
+Separately, the setting that controls how strongly the special loss is applied
+is NOT RECORDED in the released config. The paper says 1.0; the code default is
+0.1. A tenfold difference that the release cannot settle.
+
+
+THEIR OWN MODEL HAS THE FLAW THEY CRITICISE THE BASELINE FOR
+
+Their appendix criticises a baseline SAE for containing roughly 60 features that
+all fire on the word "the". Their own released feature descriptions were searched
+the same way: 65 features labelled exactly "the word the", and 20 of those sit
+inside the high-level "semantic" block - the part the special loss is meant to
+make meaningful.
+
+
+ONE IDEA CHECKED AND DROPPED
+
+The special loss has a quirk that could in principle let the model cheat by
+simply making high-level features numerically larger, which would also bias how
+the probe picks features. The released weights were measured directly: the two
+halves are matched in scale to within 3.5%. The idea does not survive and has
+been dropped.
+
+
+ONE MEASUREMENT WITHDRAWN
+
+An earlier measurement in this project compared how spread out the two halves of
+the dictionary are, using the directions of the decoder. As noted above, the
+T-SAE first author's own later paper shows that measure does not work for this
+purpose. Those numbers are withdrawn rather than softened.
+
+
+================================================================================
+PART 3 - THREE EXPERIMENTS, ALL RUN ON A LAPTOP
+================================================================================
+
+For each one, the prediction was written down BEFORE any data existed, including
+what result would count as being proven wrong. That mattered.
+
+
+--------------------------------------------------------------------------------
+EXPERIMENT A - MEASURING WHAT THE SMOOTHNESS SCORE IS SUPPOSED TO STAND FOR
+--------------------------------------------------------------------------------
+
+Priors in Time splits a model's internal signals into a SLOW-CHANGING and a
+FAST-CHANGING part, then checks how closely a method's features match each.
+Think of splitting music into bass and treble and asking which one an instrument
+is playing. T-SAE had never been tested this way.
+
+Gemma-2-2b was run on 100 documents, signals pulled from layer 12, split into
+slow and fast, and each set of features compared against each part. The
+comparison is an ordinary SAE (Gemma Scope) at the same model, layer, size and
+sparsity.
+
+                              slow part               fast part
+    Ordinary SAE (baseline)   0.383 [0.365, 0.404]    0.538 [0.527, 0.547]
+    T-SAE low half            0.339                   0.445
+    T-SAE HIGH HALF           0.685 [0.675, 0.695]    0.169 [0.163, 0.175]
+
+THE LOSS WORKS, AND THAT SHOULD BE SAID PLAINLY. 0.685 against a baseline of
+0.383 is a large, confident gap. T-SAE gets most of the way to a method
+purpose-built for this (which scores 0.75 on this same slow-match measure) with
+a far simpler approach.
+
+    Careful: that 0.75 is a slow-match score, not a reconstruction score. It
+    collides by coincidence with the 0.75 reconstruction figure the paper
+    reports for Gemma2-2b in Part 1. Different quantities, same number.
+
+THE COST IS NOW MEASURED RATHER THAN GUESSED. Match with the fast part falls
+from 0.538 to 0.169 - down 69%. The high half has given up most of its
+word-level content. That is the trade, with a number on it at last, and it is
+the mechanism behind the 0.15 to 0.21 grammar-probe drop read off their
+appendix.
+
+A good sign about the method: their analysis code was never released, so it was
+rebuilt from the paper's description. The baseline came out at 0.383 / 0.538
+against their published 0.35 / 0.54 - within 0.03, which suggests the rebuild is
+sound.
+
+
+--------------------------------------------------------------------------------
+EXPERIMENT A2 - DOES THE "NO EXTRA COST" DEFENCE SURVIVE A CLOSER LOOK?
+--------------------------------------------------------------------------------
+
+The paper's defence is a single reconstruction-quality number. From their
+Table 1, with the model named in each case:
+
+    reconstruction quality (FVE)    T-SAE   Matryoshka   BatchTopK
+    Pythia-160m                      0.94      0.95         0.95
+    Gemma2-2b                        0.75      0.75         0.76
+
+T-SAE scores about the same as the baselines on both models, so the paper argues
+nothing was lost. But that number is a TOTAL ACROSS THE WHOLE DICTIONARY. If the
+high half gets worse at describing words, the low half can cover for it and the
+total stays flat.
+
+    Keep the two models separate when quoting these. The replication's two
+    disagreements are on different models: the smoothness reversal is on
+    Pythia-160m, the reconstruction gap is on Gemma2-2b. Merging them into one
+    claim would be an easy thing to get caught on.
+
+A telling detail: in their Table 1 the SMOOTHNESS score is broken out three ways
+- whole, high, low. Reconstruction is one number. The machinery to split it
+exists in their training code and was never pointed at reconstruction.
+
+So reconstruction quality was measured for the high half ON ITS OWN, with the
+error split into slow and fast parts:
+
+    rebuilding the signal             overall   slow part   fast part
+    Ordinary SAE, whole dictionary     0.785      0.831       0.595
+    T-SAE, whole dictionary            0.772      0.829       0.590
+    T-SAE, HIGH HALF ALONE             0.639      0.719       0.322
+
+TWO READINGS, AND THE PAPER WINS THE FIRST. Across the whole dictionary, T-SAE
+and the ordinary SAE are near-identical on every measure. Whatever the loss
+costs does not show up in the total - exactly as the paper says.
+
+BUT INSIDE THE DICTIONARY THE COST IS PAID LOPSIDEDLY. Against the baseline, the
+high half retains 86.5% of the slow-part rebuilding but only 54.1% of the fast
+part. It keeps the slow signal and loses nearly half the word-level signal. The
+gap between its slow and fast scores is 0.161 wider than the baseline's, with a
+tight confidence range - above the threshold set in advance.
+
+AN HONEST LIMIT. The comparison was against an ordinary SAE's WHOLE dictionary,
+and that SAE is not built in nested halves. So the 0.161 mixes two things: the
+effect of the special loss, and the effect of simply being the first 20% of a
+nested dictionary, which naturally grabs the big slow-moving directions. A plain
+nested SAE's first half might show a similar gap. SUPPORTIVE, NOT CONCLUSIVE -
+settling it needs Experiment C.
+
+
+--------------------------------------------------------------------------------
+EXPERIMENT B - IS THEIR BIGGEST WIN JUST MEMORISATION? NO. THAT PREDICTION WAS
+WRONG.
+--------------------------------------------------------------------------------
+
+T-SAE's largest claimed win is the "context" probe: from one word's signal, guess
+which of 160 documents it came from. Their code splits train and test at the WORD
+level, so every document appears in training. The probe memorises all 160
+documents, then is graded on different words from documents it already knows.
+
+The hypothesis under test: the win is recognising a memorised fingerprint, not
+real understanding of context.
+
+320 documents were collected, split into 160 FOR TRAINING AND 160 COMPLETELY
+DIFFERENT ONES FOR TESTING. The decisive version: the special loss only connects
+NEIGHBOURING words, so if the advantage is just local smoothing it should fall
+apart for words far apart in a document.
+
+Scores are how well each method tells "same document" from "different document",
+on documents never seen before:
+
+                            words 1-3 apart         words 15-24 apart
+    Ordinary SAE (baseline) 0.867 [0.854, 0.878]    0.691 [0.667, 0.716]
+    T-SAE HIGH HALF         0.986 [0.982, 0.989]    0.874 [0.848, 0.898]
+    T-SAE's lead            +0.119 [+0.107,+0.131]  +0.183 [+0.157,+0.207]
+
+T-SAE'S ADVANTAGE GETS BIGGER AS THE WORDS GET FURTHER APART, NOT SMALLER. The
+two confidence ranges do not overlap. Its performance also degrades more slowly
+with distance than the baseline's (0.111 vs 0.176), confirmed across 1000
+resamples.
+
+SO THE MEMORISATION IDEA IS WRONG AND THE REPORT WILL SAY SO. T-SAE's features
+carry genuine document-level information that transfers to unseen documents and
+holds well beyond the neighbouring-word window the loss touches.
+
+A CONTROL THAT CAME OUT RIGHT. T-SAE's LOW half - which gets none of the special
+loss - degrades with distance at the same rate as the baseline. That is what it
+should do, and it rules out a bug in the setup.
+
+TWO PLACES THE DESIGN WAS SLOPPY, BOTH WRITTEN UP. Comparing "how much of the
+advantage survives" as a percentage across versions turned out to be meaningless,
+because those versions have different task types and different chance levels;
+only the near-versus-far comparison is like-for-like, which is why it carries the
+conclusion. And one of the four versions had a flaw in how it picked features
+that depressed it for every method - and it was the only version that agreed with
+the hypothesis. It is reported but not relied on.
+
+
+================================================================================
+PART 4 - WHERE THE PROJECT STANDS
+================================================================================
+
+THE CAPACITY TRADE - the loss buys document-level information by giving up
+word-level information.
+    STATUS: STRONG. Two independent measurements agree (Experiment A on the
+    representation side, A2 on the reconstruction side), it matches their own
+    grammar-probe drop, and the video follow-up describes the same trade in its
+    own words.
+
+REPRODUCIBILITY - the replication reverses two of their numbers, two datasets do
+not run, the released model is not the one the config describes, and only one
+seed was ever used.
+    STATUS: STRONG AND UNRESOLVED. Nobody has run multiple seeds. This is
+    Experiment C.
+
+THE CONTEXT PROBE IS MEMORISATION
+    STATUS: REFUTED by this project's own experiment. Downgraded to a
+    methodological note: their split really is word-level and the paper never
+    mentions it, which remains fair to report - but the conclusion drawn from it
+    does not hold.
+
+Three completed experiments, all pre-registered, two supporting the hypothesis
+and one refuting it. For a critical-analysis assignment where the rubric states
+that all outcomes score the same, that is a better position than three
+confirmations would have been.
+
+
+================================================================================
+PART 5 - WHAT CHANGED IN THE PLAN
+================================================================================
+
+THE OLD POOLING EXPERIMENT IS CANCELLED. Two reasons. Chunk-Level SAEs already
+separated the effect of pooling from the effect of the special loss, so the idea
+is no longer unclaimed. And two separate papers show that pooling a word-trained
+SAE after the fact is not a fair test - the video paper found post-hoc smoothing
+drops probe accuracy from 19.1% to 7.1%, and Turn-Averaged SAEs found that
+feeding an averaged signal into a per-word SAE more than doubles its error,
+because the average is simply the wrong kind of input for it.
+
+A SECOND REASON IT WAS RIGHT TO CANCEL: both Experiment A and Experiment B found
+the low half is NOT an untouched control. It is worse than the baseline on every
+single measurement despite getting none of the special loss. The two halves share
+one sparsity budget and affect each other.
+
+EXPERIMENT C NOW HAS AN EXACT SPECIFICATION, which is the most useful thing to
+come out of today:
+
+    Train a Matryoshka BatchTopK SAE at width 16384, k=20, group split
+    [0.2, 0.8] - identical to T-SAE in everything except the contrastive term.
+
+One existing public model was considered as a shortcut and DELIBERATELY REJECTED:
+chanind/gemma-2-2b-batch-topk-matryoshka-saes-w-32k-l0-40 has five nested steps
+at double the width and double the sparsity. Using it would be exactly the
+unmatched comparison this project criticises the paper for making.
+
+That one trained model does double duty - it turns Experiment A2 from supportive
+into conclusive, AND it is the baseline the seed replication needs anyway. Much
+tighter justification for the GPU budget than "re-run it with seeds".
+
+THE CONTAMINATION EXPERIMENT DROPS TO A STRETCH GOAL. Four experiments against
+100 GPU-hours is too many; it becomes a limitations paragraph unless C finishes
+early.
+
+
+================================================================================
+PART 6 - TO DO BEFORE THE 30TH
+================================================================================
+
+  [ ] Write the one-page summary - three completed experiments now available
+      for it
+  [ ] Get the NSF ACCESS / A100 account set up, so Experiment C can start
+  [ ] Decide who owns Experiment C
+  [ ] Re-check the replication paper's numbers against their PDF directly,
+      rather than trusting one reading of it
+  [ ] Pull exact probing numbers on FineFineWeb - the one loader that runs - so
+      the grammar-drop table stops being read off a figure at plus or minus 0.02
+
+
+TWO SMALLER FINDINGS WORTH KEEPING FOR THE REPORT
+
+  1. Their probes very likely never finished training. A 160-way probe here
+     needed more than 1000 optimisation steps to settle. Their code uses the
+     default setting of 100.
+
+  2. A function that balances the dataset classes is defined in their code and
+     never called, so the reported accuracies are not against an even baseline.
+
+
+================================================================================
+READING LIST
+================================================================================
+
+  T-SAE itself          https://arxiv.org/abs/2511.05541
+  Persistent SAEs       https://arxiv.org/abs/2607.17117   (the replication)
+  Priors in Time        https://arxiv.org/abs/2511.01836   (the rival method)
+  Chunk-Level SAEs      https://arxiv.org/abs/2609.35521   (generalisation fail)
+  Video follow-up       https://arxiv.org/abs/2604.03919   (ACM MM 2026)
+  Critical survey       https://arxiv.org/abs/2610.20139   (good overview)
+  Turn-Averaged SAEs    https://arxiv.org/abs/2606.28548   (Anthropic)
+  Concept Manifolds     https://arxiv.org/abs/2604.28119   (same first author)
