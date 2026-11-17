@@ -8,16 +8,53 @@ fifteen minutes total, excluding downloads.
 lived in `/private/tmp` and was deleted by macOS cleanup five days later. The
 results survived only because they had been written into `project/*.md`.
 
+## Project Organization
+
+```
+➜  code git:(update/chris/packages) ✗ tree -L 2
+.
+├── README.md
+├── __pycache__
+│   ├── _block_torchvision.cpython-312.pyc
+│   └── _block_torchvision.cpython-316.pyc
+├── ckpt
+├── data
+├── dist
+│   ├── code-0.1.0-py3-none-any.whl
+│   └── code-0.1.0.tar.gz
+├── hf
+│   ├── CACHEDIR.TAG
+│   ├── blobs
+│   └── models--google--gemma-2-2b
+├── justfile
+├── pyproject.toml
+├── requirements-before.txt
+├── requirements.txt
+├── results
+├── scripts
+│   ├── block_fve.py
+│   ├── bootstrap_b4.py
+│   ├── collect_activations.py
+│   ├── context_probe.py
+│   └── spectral_cka.py
+├── src
+│   ├── _block_torchvision.py
+│   └── code
+└── uv.lock
+
+11 directories, 17 files
+```
+
 ## Files
 
-| file | what it does |
-|---|---|
-| `_block_torchvision.py` | environment shim, see Gotchas |
+| file                     | what it does                                                       |
+| ------------------------ | ------------------------------------------------------------------ |
+| `_block_torchvision.py`  | environment shim, see Gotchas                                      |
 | `collect_activations.py` | pulls Gemma-2-2b layer-12 activations from streamed Pile documents |
-| `spectral_cka.py` | **Experiment A** — slow/fast CKA |
-| `block_fve.py` | **Experiment A2** — per-block reconstruction by frequency band |
-| `context_probe.py` | **Experiment B** — four-arm context probe |
-| `bootstrap_b4.py` | **Experiment B** — document-level bootstrap for B3/B4 |
+| `spectral_cka.py`        | **Experiment A** — slow/fast CKA                                   |
+| `block_fve.py`           | **Experiment A2** — per-block reconstruction by frequency band     |
+| `context_probe.py`       | **Experiment B** — four-arm context probe                          |
+| `bootstrap_b4.py`        | **Experiment B** — document-level bootstrap for B3/B4              |
 
 ## Inputs to fetch
 
