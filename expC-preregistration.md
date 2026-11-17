@@ -196,3 +196,161 @@ Commit before launching. The ledger must point at code that exists:
 4. `js2 pull-results` to a results directory committed from a local machine, not the instance
 
 Nothing on the Jetstream2 instance survives grading.
+
+## Amendment 1 — 17 Nov 2026, after gate G0, before any training run
+
+Gate G0 ("verify the config, do not assume the prose") was run against a fresh clone of
+`github.com/AI4LIFE-GROUP/temporal-saes` at commit `8daecb2ab39be81b7bc0f26ae62160f5fb38e822`
+(committed 2025-11-14). No GPU, no ACCESS account, no credits spent.
+
+**G0 fired.** Four of the spec's assumptions were wrong, one of them fatally. The original
+spec above is left intact; this amendment supersedes it where they disagree.
+
+### Confirmed correct — no change
+
+| spec line | where it is actually set | status |
+|---|---|---|
+| layer 8 | `train_temporal.py:109` argparse default | confirmed |
+| width 16384 | `train_temporal.py:160`, hardcoded | confirmed — `--expansion-factor` is dead |
+| k = 20 | `train_temporal.py:114` argparse default | confirmed |
+| group fractions `[0.2, 0.8]` | `train_temporal.py:193`, hardcoded | confirmed, **and `group_weights` is also `[0.2, 0.8]`** — we had not recorded the weights |
+| Pile, streamed | `train_temporal.py:163`, hardcoded | confirmed |
+| lr 3e-4 | `train_temporal.py:181`, hardcoded | confirmed |
+
+### G0-1 — the contrastive weight is 0.1, not 1.0
+
+`--temp_alpha` defaults to `0.1` (`train_temporal.py:117`). The loss is
+
+```
+loss = mean_l2_loss + auxk_alpha * auxk_loss + temp_alpha * temp_loss
+```
+
+The spec's "alpha = 1.0, their §4.1 value" is a tenfold error. Use **0.1**, and record that
+the paper's prose and the released default disagree if §4.1 does state 1.0.
+
+### G0-2 — arm M did not exist as specified. This is the fatal one.
+
+`temporal_sequence_top_k.py:310-324`:
+
+```
+temp_loss = (|f - f_temp| * x_temp_similarity * group_weights[0]).mean()
+if self.contrastive:
+    temp_loss = (CE(logits_per_curr_t, labels) + CE(logits_per_cumsum_t, labels)) / 2
+```
+
+The contrastive branch **overwrites** `temp_loss`. It does not add to it. Therefore
+`--contrastive` off does *not* give a non-temporal SAE — it gives a different temporal SAE
+whose alignment term is an L1 distance weighted by cosine similarity, still scaled by
+`temp_alpha`. The `--temporal` flag defaults to the string `"r"`, which is truthy, so the
+temporal path stays on regardless.
+
+Had arm M been run as written, Experiment C would have measured *contrastive versus
+L1-temporal* while the report claimed *temporal versus not*. The falsifiers would have been
+evaluated against the wrong contrast.
+
+The true non-temporal control cannot run through `train_temporal.py` at all: its `loss()`
+reaches `print("ERROR: must be temporal")` and then dereferences an undefined `f`. It must
+run through `train_baseline.py`, which builds `MatryoshkaBatchTopKTrainer` with the same
+width, group fractions, group weights, lr, warmup, dataset and `ctx_len`.
+
+### G0-3 — 40,000 steps must be reached on a 200,000-step schedule
+
+`train_temporal.py:216-221` saves at `[0.04, 0.08, 0.2, 0.32, 0.4] x max_steps`, with
+`--max-steps` defaulting to 200,000. So `ae_40000.pt` is the **0.2 checkpoint of a
+200,000-step run**, not the end of a 40,000-step run — consistent with the released `ae.pt`
+being byte-identical to it (SHA256 `2f9cab2c...`): the released artifact is a 20%-trained
+checkpoint published under the name of the final model.
+
+This matters because the LR schedule is a function of `steps`: `decay_start = 0.8 * steps`.
+
+| how we run it | decay begins | LR at step 40,000 |
+|---|---|---|
+| `--max-steps 40000` (the original spec) | step 32,000 | decayed — **wrong model** |
+| `--max-steps 200000`, stop at 40,000 | step 160,000 | still at peak 3e-4 — matches |
+
+**Revision: run `--max-steps 200000` and take the 40,000-step checkpoint.** Identical
+compute, different model. The original spec would have produced a model that is not the one
+we are comparing against, and nothing in the results would have revealed it.
+
+### G0-4 — the temporal pairing is random, not adjacent
+
+`buffer.py:312-336` implements two pairing modes, and `--temporal` defaults to `"r"`:
+
+| mode | pairs token at position t with |
+|---|---|
+| `"p"` | position t-1 — the adjacent predecessor |
+| `"r"` (default) | a uniformly random earlier position j < t |
+
+If the paper describes the method as aligning a token with its predecessor, the released
+default aligns it with a random earlier token anywhere in the context. **Check this against
+the paper before the report.** It bears directly on Experiment B, whose finding was that the
+margin *grows* with token distance — mode `"r"` samples all distances, which is the regime B
+probed, while `"p"` would not be.
+
+### G0-5 — dead arguments that will mislead anyone reading the CLI
+
+Both are parsed, neither is read. Record them so we do not cite them as configuration:
+
+| argument | its default | what is actually used |
+|---|---|---|
+| `--lr` | `1e-3` | `3e-4`, hardcoded in `trainer_cfg` |
+| `--dataset` | `["fineweb", "lmsys_chat"]` | `monology/pile-uncopyrighted`, hardcoded |
+
+An earlier reading of this file treated the `--dataset` default as a real train/eval mismatch.
+It is not. Retired.
+
+### Revised design — three arms, not two
+
+Since the true control and the contrastive-ablated model are *different objects*, keep both.
+The cost is 5 extra runs and the comparison decomposes cleanly:
+
+| arm | entrypoint | flags |
+|---|---|---|
+| **T** | `train_temporal.py` | `--temporal r --contrastive --temp_alpha 0.1` |
+| **M2** | `train_temporal.py` | `--temporal r --temp_alpha 0.1` (no `--contrastive`) |
+| **M1** | `train_baseline.py` | plain Matryoshka, no temporal term |
+
+| contrast | isolates | role |
+|---|---|---|
+| **T vs M1** | the whole temporal apparatus | **PRIMARY** — C1, C2 and all falsifiers are evaluated on this contrast and no other |
+| T vs M2 | the contrastive form specifically | secondary, descriptive |
+| M2 vs M1 | the temporal machinery minus the contrastive form | secondary, descriptive |
+
+**Multiple-comparison discipline.** Three arms give three contrasts, and a pre-registration
+that lets any of them fire a falsifier is a pre-registration that cannot fail. Only T vs M1
+is confirmatory. The two secondary contrasts are reported with intervals and may not be used
+to rescue a failed primary or to sink a passing one. This is fixed now, before any data.
+
+### Revised gates
+
+G0 is closed with the findings above. The rest are amended as follows:
+
+| gate | amendment |
+|---|---|
+| **G1** | Now diffs **three** resolved configs. Because M1 runs from a different script, assert explicitly that width, group fractions, group weights, lr, warmup, `ctx_len`, `n_ctxs`, dataset, layer and k match across both entrypoints rather than trusting defaults — `train_baseline.py` defaults `--max-steps` to 50,000, not 200,000. Also measure tokens consumed per step in each arm: the temporal buffer yields *pairs*, so equal steps may not mean equal tokens. If they differ, report both and say which is held fixed |
+| **G2** | Pairing now spans three arms: seed *i* must share init and token order across T, M2 and M1 |
+| **G3** | Timing gate unchanged (2 h, one seed, arm T) but the projection is now over 15 runs. Fallback on overrun: drop to 3 seeds across all three arms before dropping an arm |
+| **G4** | Unchanged, and still the gate most likely to fire |
+| **G5** | Power is now assessed on the T vs M1 contrast only |
+
+### Revised budget
+
+| stage | machine | est. hours | est. credits |
+|---|---|---|---|
+| setup, reproduce their pipeline, debug | 10 GB slice | 20 | 320 |
+| G3 timing gate | full A100 | 2 | 128 |
+| 3 arms x 5 seeds | full A100 | 22.5 | 1,440 |
+| re-run A2 and B against all checkpoints | 10 GB slice | 4 | 64 |
+| **committed** | | **48.5** | **≈1,952** |
+| Gemma arm for C3, only if G1–G5 pass and credits remain | full A100 | 10 | 640 |
+| **ceiling** | | | **≈2,592 of 10,000** |
+
+The third arm costs ~480 credits, under 5% of the allocation. Credits were never the binding
+constraint; calendar is.
+
+### What changed about what C can claim
+
+Nothing is weakened. The three-arm design is strictly more informative than the two-arm one:
+the original would have reported a contrast it had mislabelled. One limit is added — with
+three arms and five seeds the secondary contrasts are under-powered by design, and will be
+reported as descriptive rather than tested.
