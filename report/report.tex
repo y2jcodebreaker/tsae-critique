@@ -1,0 +1,231 @@
+% CSCI 567 Fall 2026 — Final project report (DRAFT for the Nov 20 report review)
+% Compiles with plain pdflatex. To switch to the official NeurIPS template, drop
+% neurips_2025.sty next to this file and replace the geometry/titling block below with
+% \usepackage[preprint]{neurips_2025}.
+\documentclass[10pt]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{times}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{amsmath,amssymb}
+
+\setlist[itemize]{leftmargin=1.4em,itemsep=1pt,topsep=2pt,parsep=0pt}
+\setlist[enumerate]{leftmargin=1.6em,itemsep=1pt,topsep=2pt,parsep=0pt}
+\titleformat{\section}{\normalfont\bfseries\large}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalfont\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\captionsetup{font=small,labelfont=bf,skip=2pt}
+\setlength{\textfloatsep}{8pt}\setlength{\intextsep}{8pt}
+\renewcommand{\arraystretch}{1.05}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Does the Temporal Loss Discover Meaning, or Reallocate Capacity?}\\[3pt]
+{\large A critical replication of \emph{Temporal Sparse Autoencoders} (Bhalla et al., ICLR 2026)}\\[6pt]
+Fatemeh Solhjou Khah \quad Kedar Vijay Joshi \quad Christopher Scott Aument\\[2pt]
+{\small CSCI 567, University of Southern California, Fall 2026 \quad\textbullet\quad Draft for the Nov 20 report review}
+\end{center}
+
+\vspace{2pt}
+\textbf{Abstract.} Temporal Sparse Autoencoders (T-SAEs) add a contrastive loss that pushes 20\% of an SAE's features to stay consistent across neighbouring tokens, and claim this yields semantic features at no cost to reconstruction. We propose an alternative: the loss turns the high-level block into a running summary of the passage, buying document-level labels by giving up token-level ones, a capacity trade rather than discovered meaning. Laptop-scale experiments on the released checkpoint measure the mechanism directly: the high-level block tracks the slow part of the signal (CKA 0.685 vs.\ 0.383 for a baseline SAE) while losing 69\% of its fast-part alignment, and its reconstruction deficit is concentrated in the fast band (54\% of baseline fidelity vs.\ 87\% slow). A further experiment refuted our own sub-hypothesis that the paper's largest win, the context probe, is memorisation. The decisive seeded, matched-baseline experiment (C) is pre-registered and awaiting GPU time. We also report reproducibility findings from the released code and checkpoint.
+
+\section{The paper and its central claim}
+
+\textbf{Course topic.} Interpretability of language models; sparse autoencoders (SAEs) as unsupervised dictionary learning; self-supervised contrastive objectives.
+
+\textbf{Method.} A standard SAE rewrites one layer's activation $x_t\in\mathbb{R}^d$ as a sparse code over an overcomplete dictionary (here 16{,}384 features, BatchTopK with $k{=}20$) and is trained to reconstruct $x_t$. T-SAE \cite{tsae} splits the dictionary 20/80 in the nested (Matryoshka \cite{matryoshka}) style and adds one term: for the 20\% ``high-level'' block, the codes of a token and an earlier token from the same passage are pulled together, and codes from different passages pushed apart (an InfoNCE loss over cosine similarity). The 80\% ``low-level'' block reconstructs the residual and carries no extra term. Because the Matryoshka baseline uses the same split and nesting, \emph{T-SAE minus Matryoshka is the contrastive term and nothing else}.
+
+\textbf{Claim.} \emph{What:} forcing 20\% of the features to be temporally consistent makes them recover semantics and context instead of token-level syntax, with ``little-to-no'' loss on syntax and no cost to reconstruction. \emph{Why:} meaning changes slowly across a passage while grammar changes every token, so a consistency constraint selects for meaning. If the \emph{why} is false, the paper's framing collapses: the method would still change what the features encode, but not because it found meaning.
+
+\textbf{Evidence.} Sparse-probe accuracy (semantics, context, syntax) on Pythia-160m and Gemma-2-2b over three datasets (their Fig.~3, Figs.~10--11); standard SAE metrics and a smoothness score (Table~1); an ablation grid (Table~2); two qualitative case studies.
+
+\section{The evidence and its weak points}
+
+\textbf{The load-bearing experiments.} Three sparse probes \cite{kantamneni} trained on SAE codes predict (i) the MMLU subject of a document (\emph{semantics}), (ii) which of 160 documents a token came from (\emph{context}), and (iii) the part of speech of the token (\emph{syntax}). Table~1 reports fraction of variance explained (FVE), cosine similarity, fraction of alive features, an LLM-judged interpretability score, and a smoothness score (mean maximum per-feature change between adjacent tokens, lower is smoother) for the whole dictionary and for each block.
+
+\textbf{What is convincing.} The contrastive term does what it says to the high-level block. Our Experiment~A (\S5) confirms it on the released checkpoint: the block's alignment with the slow component of the residual stream is 0.685 against 0.383 for a baseline SAE, with non-overlapping intervals. The whole-dictionary reconstruction numbers also reproduce (our FVE 0.772 vs.\ their 0.75). We report both as points in the paper's favour.
+
+\textbf{Weak points}, in the order of the course checklist:
+
+\begin{enumerate}
+\item \textbf{Metrics: the words do not match the numbers.} At $k{=}10$ against the best non-temporal baseline, semantics improves by $+0.045$ to $+0.065$ while syntax falls by $-0.15$ to $-0.21$ (Figs.~3, 10, 11, read off the plots, $\pm0.02$). The cost is 2--4$\times$ the gain on every dataset; the text calls it ``little-to-no performance drop.''
+\item \textbf{Metrics: the context probe's protocol.} The context task uses 160 documents $\times$ 25 tokens, shuffled at the \emph{token} level and split 3000/1000 (\texttt{probing.py:84--89}). Every document therefore appears in training ($P(\text{absent})\approx 10^{-15}$). The paper does not say so, and context is its largest margin ($+0.12$ to $+0.17$). Our Experiment~B tests what this margin means.
+\item \textbf{Randomness: one run of everything.} The code seeds a single global value (\texttt{random\_seeds = [0]}); the probing script is unseeded; there are no error bars anywhere. The load-bearing effects are small: the smoothness gap over Matryoshka's high block is 0.03 (Pythia) and 0.05 (Gemma), and two ablated variants in Table~2 beat the advocated configuration on its own metrics. An independent replication at a verified-matching setup (Persistent SAEs \cite{persistent}) reports the Pythia high/low smoothness ordering \emph{reversed} (0.18/0.11 vs.\ the paper's 0.09/0.17) and a 0.10 reconstruction gap on Gemma where the paper reports none.
+\item \textbf{Ablations: the smoothness metric cuts against the claim.} In their own Table~2 the ``no contrastive'' variant is \emph{smoother} by 0.07 yet \emph{worse} on semantics ($-0.07$) and context ($-0.10$). Smoothness and semantic quality move in opposite directions in the paper's own data, yet the headline evidence for the semantic claim is a smoothness gap.
+\item \textbf{The gap between evidence and claim.} Every probe shows the \emph{what}: topic and document identity become more linearly readable. Nothing tests the \emph{why}. No experiment separates ``learned meaning'' from ``any slowly varying signal,'' and the ablations change the method, not the explanation.
+\item \textbf{Reproducibility of the released artefacts.} Verified against commit \texttt{8daecb2} of the authors' repository: (a) only one of the three probing-dataset loaders runs (MMLU and Wikipedia crash on FineFineWeb-specific column names); (b) the released Gemma checkpoint \texttt{ae.pt} is byte-identical (SHA-256 \texttt{2f9cab2c\ldots}) to the 40{,}000-step snapshot of a run whose config specifies 200{,}000 steps; (c) the contrastive weight defaults to $\alpha{=}0.1$ in code where \S4.1 states 1.0; (d) the default temporal pairing is a \emph{random earlier} token (\texttt{--temporal r}), where the paper's main text describes the \emph{adjacent} token; (e) three README experiments ship no code; (f) probes use scikit-learn's default \texttt{max\_iter=100}, and a class-balancing function is defined but never called.
+\end{enumerate}
+
+\section{Alternative hypothesis}
+
+\textbf{Hypothesis (family: different mechanism).} Their probes read the \emph{last} tokens of each document; their loss makes the high-level codes persist across tokens. Together, the high-level block at the final token is a \emph{running summary of what came before}, not a description of the current token. A running summary is exactly what a document-level label rewards and exactly what a token-level label cannot use. The contrastive term therefore \emph{reallocates} 20\% of the dictionary from describing tokens to summarising context. It buys document-level labels and pays in token-level ones. This is a capacity trade, and the paper reports the trade as near-free.
+
+The hypothesis is consistent with every reported number and disagrees with the paper only on \emph{why}: semantics up a little (topic correlates with passage), context up most (a summary is a per-document signature), syntax down hard (a summary says nothing about this token), whole-dictionary reconstruction unchanged (the 80\% block absorbs the residual). The last point is where the two stories separate: the paper reports reconstruction only as a total, and a total cannot see a trade in which one block sheds token-local content and the other absorbs it.
+
+\textbf{A sub-hypothesis we also tested (family: measurement artefact).} Given the token-level split, we initially proposed that the context margin is \emph{memorisation}: the probe learns 160 document fingerprints and is graded on tokens from the same documents. Experiment~B was designed to kill this sub-hypothesis, and did (\S5).
+
+\section{Experimental design}
+
+We reuse the authors' released Gemma-2-2b T-SAE (layer 12, width 16{,}384, $k{=}20$, split 0.2/0.8) and, as the non-temporal reference, Gemma Scope \cite{gemmascope} at the same layer, width and closest available sparsity ($L_0{=}22$). Activations are Gemma-2-2b layer-12 residual-stream vectors on Pile \cite{pile} documents, matching the authors' training distribution. All predictions and falsifiers were written down before any run; the pre-registration files are in our repository with dated amendments.
+
+\textbf{A: slow/fast decomposition (no GPU).} Following Priors in Time \cite{priors}, each sequence's activations are split by FFT into a slow and a fast component at the energy-balancing frequency, and linear CKA is measured between each component and each representation. \emph{One thing changed:} the representation, on identical activations.
+
+\textbf{A2: per-block reconstruction by band (no GPU).} The same split applied to the reconstruction error; the FFT is linear, so the band decomposition of FVE is exact. \emph{Changed:} which block reconstructs. Pre-registered quantity: the high block's slow-minus-fast FVE gap relative to the baseline, threshold $+0.10$.
+
+\textbf{B: document-disjoint context probe (no GPU).} 320 documents, 160 for training and 160 never seen. Four arms: B1 replicates their token-level split (gate); B2, a pairwise same-document probe on disjoint documents; B3, probe-free AUC of cosine similarity; B4, B3 stratified by token gap (1--3 vs.\ 15--24). \emph{Changed:} the split and the gap. B4 is decisive: the loss acts locally, so local smoothing predicts the margin collapses at long range; a genuine context representation predicts it survives.
+
+\textbf{C: matched, seeded control (the GPU experiment; pre-registered 8 Nov, amended 17 Nov).} Train on Pythia-160m layer 8 three arms identical in width, sparsity, split, group weights, learning rate, schedule and data stream, with five \emph{paired} seeds (shared initialisation and token order): \textbf{T} (contrastive, $\alpha{=}0.1$), \textbf{M1} (plain Matryoshka, no temporal term), and \textbf{M2} (the authors' non-contrastive temporal variant). Only T vs.\ M1 is confirmatory; the other contrasts are descriptive. Six gates run in order (config verification; arm validity; pairing; a timed run; a positive control reproducing the paper's Pythia FVE of 0.94; power). Committed budget $\approx$1{,}950 of 10{,}000 credits.
+
+\begin{table}[h]
+\centering\footnotesize
+\begin{tabular}{@{}p{0.27\linewidth}p{0.34\linewidth}p{0.34\linewidth}@{}}
+\toprule
+\textbf{Result we expect to see} & \textbf{If the paper's explanation is right} & \textbf{If our alternative is right}\\
+\midrule
+A: high-block CKA with slow / fast component & High on slow; fast not specifically predicted & High on slow \emph{and} sharply reduced on fast (the block gives up token-local content)\\
+A2: high-block FVE by band vs.\ baseline & Deficit, if any, spread evenly across bands & Deficit concentrated in the fast band\\
+B4: context margin at far vs.\ near token gap & \multicolumn{2}{p{0.68\linewidth}@{}}{\emph{Sub-hypothesis test:} memorisation/local smoothing predicts the margin collapses at far gaps; a real context representation (paper, and our main hypothesis) predicts it survives}\\
+C1: high/low smoothness across 5 seeds & High smoother than low, stable in sign & Not predicted either way; a sign flip across seeds means the ordering is not determined by the method\\
+C2: slow-minus-fast FVE gap, T vs.\ M1 & Gap no wider than a plain nested first group & $G_T - G_{M1} \ge 0.08$ with disjoint intervals (half of A2's 0.161)\\
+C3 (if Gemma arm runs): FVE, T vs.\ M1 & Within 0.02 & Below by $\ge 0.05$\\
+\bottomrule
+\end{tabular}
+\caption{Prediction table, fixed before each experiment ran.}
+\end{table}
+
+\section{Results}
+
+All numbers below are from one released checkpoint and one training seed; intervals are 95\% bootstrap over documents (100 for A/A2, 160 held-out for B), not over seeds. Experiment~C has not yet run.
+
+\textbf{A — the mechanism is real, and so is its cost.} Linear CKA with the slow / fast component (Table~\ref{tab:a}). The high-level block aligns with the slow component at 0.685 vs.\ 0.383 for the baseline, a 0.30 gap with disjoint intervals, and reaches most of the way to a method purpose-built for this (Priors in Time's 0.75). Its alignment with the fast component falls from 0.538 to 0.169, a 69\% loss. The low-level block, which carries no contrastive term, also moves off baseline (0.339/0.445): the two blocks are coupled through the shared sparsity budget, so the low block is \emph{not} an untouched control. Our reimplementation of the baseline lands at 0.383/0.538 against the published 0.35/0.54.
+
+\begin{table}[h]
+\centering\footnotesize
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Representation & CKA with slow component & CKA with fast component\\
+\midrule
+Raw activations & 0.633 [0.622, 0.645] & 0.542 [0.531, 0.554]\\
+Gemma Scope (baseline) & 0.383 [0.365, 0.404] & 0.538 [0.527, 0.547]\\
+T-SAE full dictionary & 0.600 [0.591, 0.611] & 0.362 [0.353, 0.370]\\
+T-SAE low block (80\%) & 0.339 [0.328, 0.350] & 0.445 [0.436, 0.455]\\
+\textbf{T-SAE high block (20\%)} & \textbf{0.685 [0.675, 0.695]} & \textbf{0.169 [0.163, 0.175]}\\
+\bottomrule
+\end{tabular}
+\caption{Experiment A. Gemma-2-2b layer 12, 100 Pile documents.}\label{tab:a}
+\end{table}
+
+\textbf{A2 — the reconstruction cost is paid unevenly.} At the whole-dictionary level the paper's ``no cost'' claim holds: T-SAE 0.772 vs.\ baseline 0.785 total FVE, and near-identical in both bands (Table~\ref{tab:a2}). Inside the dictionary, the high block retains 86.5\% of the baseline's slow-band fidelity but only 54.1\% of its fast-band fidelity. Its slow-minus-fast gap exceeds the baseline's by $+0.161$ [$+0.155$, $+0.167$], above the pre-registered $+0.10$. \emph{Supportive, not conclusive:} Gemma Scope is not nested, so this gap mixes the contrastive effect with the effect of simply being the first 20\% of a nested dictionary. Experiment~C2 is the matched test.
+
+\begin{table}[h]
+\centering\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Reconstruction & Total FVE & Slow band & Fast band\\
+\midrule
+Gemma Scope, full & 0.785 [0.779, 0.790] & 0.831 [0.827, 0.834] & 0.595 [0.590, 0.600]\\
+T-SAE, full & 0.772 [0.767, 0.778] & 0.829 [0.823, 0.834] & 0.590 [0.583, 0.596]\\
+\textbf{T-SAE, high block alone} & \textbf{0.639 [0.632, 0.646]} & \textbf{0.719 [0.709, 0.728]} & \textbf{0.322 [0.310, 0.333]}\\
+\bottomrule
+\end{tabular}
+\caption{Experiment A2. FVE decomposed by frequency band, same activations as A.}\label{tab:a2}
+\end{table}
+
+\textbf{B — the memorisation sub-hypothesis is refuted.} The replication gate passed (T-SAE 0.954 on their 160-way split, chance 0.006). On 160 unseen documents T-SAE's lead holds in every arm, and in the decisive arm it \emph{grows} with distance: the high block's margin over baseline is $+0.119$ [$+0.107$, $+0.131$] at gaps of 1--3 tokens and $+0.183$ [$+0.157$, $+0.207$] at 15--24, with non-overlapping intervals (Table~\ref{tab:b}). The paired near-to-far degradation difference is $-0.064$ [$-0.087$, $-0.040$], excluding zero: T-SAE's codes degrade \emph{less} with distance than the baseline's. This is the opposite of what memorisation or local smoothing predicts. The token-level split remains an accurate, undisclosed description of their protocol; the inference we drew from it was wrong. As a consistency check, the low block's degradation difference spans zero ($-0.024$ [$-0.049$, $+0.000$]), as a block with no contrastive term should.
+
+\begin{table}[h]
+\centering\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Representation & AUC, gap 1--3 & AUC, gap 15--24 & Margin near & Margin far\\
+\midrule
+Gemma Scope (baseline) & 0.867 [0.854, 0.878] & 0.691 [0.667, 0.716] & --- & ---\\
+T-SAE low block & 0.740 [0.724, 0.756] & 0.588 [0.572, 0.605] & $-0.127$ & $-0.103$\\
+\textbf{T-SAE high block} & \textbf{0.986 [0.982, 0.989]} & \textbf{0.874 [0.848, 0.898]} & $\mathbf{+0.119}$ & $\mathbf{+0.183}$\\
+\bottomrule
+\end{tabular}
+\caption{Experiment B, arm B4: same-document vs.\ different-document AUC on held-out documents, by token gap. 1000 document-level bootstrap resamples.}\label{tab:b}
+\end{table}
+
+\textbf{C — status.} Gate G0 (verify the config against the paper) ran on 17 Nov and fired on four counts (\S2, item 6b--d), the most consequential being that the control arm as first specified did not exist in the authors' code: disabling \texttt{--contrastive} yields a different temporal loss, not a non-temporal SAE. The design was amended to three arms before any training. \todo{Replace with gate G1--G3 status and any single-seed arm-T numbers available by Nov 20.}
+
+\textbf{Which hypothesis do the results favour?} On the mechanism, the alternative: the high-level block trades token-local content for a slow summary (A), and the cost sits in the fast band of one block where a total cannot see it (A2). On the context probe, the paper: its advantage is a genuine, long-range document representation that transfers to unseen documents (B). Attributing the trade to the contrastive term rather than to nesting, and seed stability, await C.
+
+\section{Discussion and limitations}
+
+\textbf{What we conclude so far.} The paper's method works as advertised on its own axis, and the paper under-reports what it costs. The high-level block becomes a slow summary of the passage; that is what makes it good at document-level labels and bad at token-level ones, and the loss is 2--4$\times$ the gain on the paper's own probes. Whether this amounts to ``semantic structure'' is a question of interpretation the paper's evidence does not settle, because no experiment in it separates meaning from any slowly varying signal. Separately, the released code and checkpoint do not match the paper's description in four places, which bears on anyone trying to build on it.
+
+\textbf{What we were wrong about.} Our memorisation account of the context probe. Experiment~B was designed so that it could fail, and it did. Under the course rubric this is the intended outcome of a discriminating experiment, and we think the project is stronger for having one refutation and two confirmations than three confirmations.
+
+\textbf{Limitations.} (i) The baseline is a JumpReLU SAE (Gemma Scope), matched on model, layer, width and sparsity but not on gating or nesting; the matched Matryoshka control is Experiment~C. (ii) One released checkpoint; all intervals are over documents, none over seeds. (iii) Our activations are Pile documents, not the authors' MMLU/FineFineWeb/Wikipedia probe inputs, two of whose loaders do not run. (iv) Experiment A's slow/fast analysis is a reimplementation from prose; its reference code is unreleased, though the baseline agrees with the published numbers within 0.03. (v) The two disagreements with the literature live on different models: the smoothness reversal is on Pythia and the reconstruction gap on Gemma; C's primary design settles only the Pythia questions. (vi) Arm B2 selects features on training documents, which depresses it for every method; it is reported, not relied on. Pre-registration errors are recorded in Appendix~B rather than patched.
+
+\textbf{With more time or compute.} Run C's Gemma arm for the reconstruction question; sweep $\alpha$, which is never varied in the paper; and re-run A with adjacent (\texttt{p}) pairing to test whether B's long-range result depends on the random-pairing default. \todo{One or two sentences on what the group learned about reading papers (rubric item), in your own words.}
+
+\subsection*{Acknowledgements}
+Compute was provided through NSF ACCESS allocation CIS262089 on Jetstream2 at Indiana University. We thank the CSCI 567 course staff.
+
+\begin{thebibliography}{9}\small
+\bibitem{tsae} U.~Bhalla, A.~Oesterling, C.~Mayrink Verdun, H.~Lakkaraju, F.~P.~Calmon. Temporal Sparse Autoencoders: Leveraging the Sequential Nature of Language for Interpretability. ICLR 2026 (oral). arXiv:2511.05541.
+\bibitem{matryoshka} B.~Bussmann, N.~Nabeshima, A.~Karvonen, N.~Nanda. Learning multi-level features with Matryoshka sparse autoencoders. arXiv:2503.17547, 2025.
+\bibitem{kantamneni} S.~Kantamneni, J.~Engels, S.~Rajamanoharan, M.~Tegmark, N.~Nanda. Are sparse autoencoders useful? A case study in sparse probing. arXiv:2502.16681, 2025.
+\bibitem{persistent} Persistent Sparse Autoencoders. arXiv:2607.17117, 2026. \todo{full author list}
+\bibitem{priors} Priors in Time: temporal feature analysis of language-model representations. arXiv:2511.01836, 2025. \todo{full author list}
+\bibitem{gemmascope} T.~Lieberum et al. Gemma Scope: open sparse autoencoders everywhere all at once on Gemma 2. arXiv:2408.05147, 2024.
+\bibitem{pile} L.~Gao et al. The Pile: an 800GB dataset of diverse text for language modeling. arXiv:2101.00027, 2020.
+\end{thebibliography}
+
+\newpage
+\appendix
+\section*{Appendix}
+
+\subsection*{A. Setup and hyperparameters}
+\begin{center}\small
+\begin{tabular}{@{}p{0.2\linewidth}p{0.76\linewidth}@{}}
+\toprule
+Model / layer & Gemma-2-2b, layer 12 residual stream (post-layer), bfloat16\\
+T-SAE checkpoint & \texttt{alex-oesterling/temporal-saes}, \texttt{trainer\_0/ae.pt} (= \texttt{ae\_40000.pt}); width 16{,}384, $k{=}20$, split [0.2, 0.8]\\
+Baseline & \texttt{google/gemma-scope-2b-pt-res}, layer 12, width 16k, $L_0{=}22$ (closest to $k{=}20$)\\
+Data & \texttt{monology/pile-uncopyrighted} (parquet branch), streamed; A/A2: 100 docs $\times$ first 500 tokens (BOS dropped); B: 320 docs $\times$ last 25 tokens\\
+Spectral split & FFT per sequence; cut at the frequency balancing non-DC energy (median slow/fast energy 2.30, cut 66 of 250); DC assigned to slow\\
+Probes (B1, B2) & scikit-learn logistic regression, \texttt{max\_iter=1000}; feature selection reimplements their \texttt{quiver\_arrows} ($k{=}10$ per class)\\
+Bootstrap & 1000 resamples over documents (A, A2: 100; B: 160 held-out), paired across representations\\
+Hardware & Apple M1 Pro, 16 GB, MPS; $\approx$15 min total excluding downloads\\
+Experiment C (planned) & Pythia-160m layer 8; width 16{,}384; $k{=}20$; split and group weights [0.2, 0.8]; lr $3\times10^{-4}$; 200k-step schedule, 40k-step checkpoint; $\alpha{=}0.1$; 3 arms $\times$ 5 paired seeds; one A100 (NSF ACCESS CIS262089)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{B. Pre-registration record and amendments}
+\begin{itemize}
+\item \textbf{A.} Gate G1 ($\text{CKA}>0.8$ between raw and each half) was unreachable by construction (ceiling $\approx$0.71 for an even orthogonal split); left as written, and the check is carried by the exact-decomposition gate (max relative error $2.4\times10^{-7}$). The pre-registered mapping of ``high slow-CKA'' to ``hypothesis wrong'' was incoherent and is recorded as a specification error.
+\item \textbf{A2.} The falsifier compared the high block to a non-nested baseline, so the $+0.161$ result conflates the contrastive effect with nesting; recorded, and deferred to C2.
+\item \textbf{B.} Amendment 1 added arm B4 before running. Margin-retention percentages across arms are not on a common scale (160-way vs.\ binary chance); only B4 near-vs-far is like-for-like. B2's feature selection on training documents is a confound found after the run.
+\item \textbf{C.} Amendment 1 (17 Nov, after gate G0, before any training): three arms instead of two; 200k-step schedule stopped at 40k; $\alpha{=}0.1$; only T vs.\ M1 confirmatory.
+\end{itemize}
+
+\subsection*{C. Ideas tried and dropped}
+Pooling a plain SAE's features over a window (already done in the literature; and pooling a per-token SAE after the fact is not a fair test). A decoder-direction measurement of how the two blocks group (withdrawn: the T-SAE first author's later work shows feature directions are the wrong instrument). Contamination as the main explanation (cannot explain the T-SAE--Matryoshka gap, which both share; kept as a stretch experiment). ``The 20/80 split'' and ``more alive features'' (ruled out by the paper's own ablations and Table~1). The ``Wikipedia counter-argument'' to contamination (weakened once we found the Wikipedia loader does not run).
+
+\subsection*{D. Code}
+\url{https://github.com/y2jcodebreaker/tsae-critique} --- pre-registrations, results files, and the six scripts that produced every number above. \todo{make public or add TAs as collaborators before submission.}
+
+\subsection*{E. Contributions}
+\todo{confirm with the team.} Kedar Joshi: paper and code audit, pre-registrations, Experiments A, A2, B, design of C. Fatemeh Solhjou Khah: check-in one-pager, NSF ACCESS/Jetstream2 setup, this report. Christopher Aument: contamination hypothesis and its test design, reproducible environment and packaging of the code.
+
+\subsection*{F. Use of AI tools}
+\todo{confirm and complete.} We used Claude to help understand the paper and the course requirements, to debug environment and GPU-setup issues, and to organise and polish the prose of the check-in one-pager and this report. The hypothesis, experimental designs, pre-registrations, code, numbers and conclusions are the team's own work, and every member can explain every section.
+
+\end{document}
