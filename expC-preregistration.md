@@ -354,3 +354,111 @@ Nothing is weakened. The three-arm design is strictly more informative than the 
 the original would have reported a contrast it had mislabelled. One limit is added — with
 three arms and five seeds the secondary contrasts are under-powered by design, and will be
 reported as descriptive rather than tested.
+
+## Amendment 2 — 18 Nov 2026, after verifying reference [4], before any training run
+
+Ref [4] (Persistent SAEs, arXiv:2607.17117, Luo, Espinosa Zarlenga & Jamnik, submitted
+19 Jul 2026, v2 2 Sep 2026) was read directly, as Amendment 1's disclosure required. The
+numbers check out. The *description* of them in our draft does not.
+
+### The numbers are confirmed
+
+Their Table 1, Pythia, row "Temporal": FVE 0.93, cosine 0.95, **fraction alive 0.79**,
+smoothness **full 0.13 / high 0.18 / low 0.11**, autointerp 0.87 / 0.87 / 0.89.
+
+| our draft said | verified | verdict |
+|---|---|---|
+| Pythia smoothness 0.18 / 0.11 | 0.18 / 0.11 | exact |
+| ordering reversed vs the paper's 0.09 / 0.17 | reversed | holds |
+| Gemma reconstruction gap 0.10, "0.62 vs 0.72" | Temporal 0.62, BatchTopK 0.72, **Matryoshka 0.71** | see below |
+
+**Correction.** T-SAE is a Matryoshka variant, so the matched baseline is Matryoshka at
+0.71, a gap of **0.09**, not BatchTopK at 0.72. Quote "0.09 against the nested baseline,
+0.10 against BatchTopK" and stop quoting the single number.
+
+**New supporting datum, not previously used.** Their Pythia fraction-alive is 0.79 for
+Temporal against 0.96 for Matryoshka. A 17-point drop in living features is a capacity cost
+measured by a third party on the model our C1 targets, and it is independent support for the
+capacity-trade hypothesis.
+
+### Two mischaracterisations to fix in the report
+
+**1. It is not a replication.** It is a competing method's paper that retrains T-SAE as one
+of four baselines ("We train four SAE families for comparison", Appendix B.1). Nowhere do
+they compare their Temporal numbers against the T-SAE paper's, or remark on the
+disagreement — they appear not to have noticed it. Calling it "an independent replication"
+overstates it and invites the obvious objection about who retrained whose baseline. Call it
+what it is: a matched-setup baseline retrain in a rival method's paper, which is weaker on
+independence and stronger on matching than the word "replication" conveys.
+
+**2. The setup is not verified-matching.** Their Appendix B.1: *"the Temporal SAE uses
+**adjacent** token pairs."* Gate G0-4 established that the released T-SAE code defaults to
+`--temporal r`, a **uniformly random earlier token**, while the paper's main text describes
+the adjacent token. So:
+
+```
+T-SAE paper text     describes ADJACENT pairing   reports Pythia high 0.09 / low 0.17
+T-SAE released code  defaults to RANDOM earlier   (presumed source of the above)
+Persistent SAEs      retrains with ADJACENT       reports Pythia high 0.18 / low 0.11
+```
+
+The two smoothness numbers differ on an axis nobody has controlled. **Seed instability is no
+longer the leading explanation of the disagreement; pairing mode is.** That the smoothness
+metric itself is defined over *adjacent* tokens makes the direction worth measuring rather
+than assuming.
+
+That the T-SAE paper's 0.09/0.17 came from mode `"r"` is an **inference** from the code
+default, not something either paper states. C can settle it directly.
+
+### Design change — a fourth arm
+
+C1 as written cannot speak to the disagreement it was built for: both its arms use `"r"`, so
+whatever it finds, the pairing confound survives. Add:
+
+| arm | entrypoint | flags |
+|---|---|---|
+| **T** | `train_temporal.py` | `--temporal r --contrastive --temp_alpha 0.1` |
+| **Tp** | `train_temporal.py` | `--temporal p --contrastive --temp_alpha 0.1` |
+| **M2** | `train_temporal.py` | `--temporal r --temp_alpha 0.1` |
+| **M1** | `train_baseline.py` | plain Matryoshka |
+
+This is a matched control for the exact comparison C1 adjudicates, not an extra question. It
+is the one deeper run Amendment 1's breadth-first rule permits: the objection most likely to
+sink the claim.
+
+### C1 restated
+
+The confirmatory contrast for C1 is now **T vs Tp on high-block smoothness**, across 5
+paired seeds. T vs M1 remains confirmatory for C2 and the capacity trade.
+
+| outcome | reading |
+|---|---|
+| Tp reproduces high > low (less smooth) and T does not, intervals disjoint | the disagreement is **pairing mode**. The paper's headline smoothness result holds only under the pairing its code uses, not the one its text describes. This is the strongest available finding |
+| both arms agree with each other but disagree with one of the two published numbers | pairing is not the explanation; the residue is seed variance or a setup difference we have not found |
+| the orderings overlap within seed variance | the ordering is not determined by the method. Report as under-determined, not as a reversal |
+| Tp fails G4's positive control while T passes | mode `"p"` is not what either paper trained; report and stop |
+
+**Falsifier.** If T and Tp give high-block smoothness within one across-seed standard error
+of each other, pairing mode does not explain the disagreement and this amendment's
+hypothesis is wrong. Say so.
+
+### Revised budget
+
+| stage | machine | hours | credits |
+|---|---|---|---|
+| setup, debug | 10 GB slice | 20 | 320 |
+| G3 timing gate | full A100 | 2 | 128 |
+| **4 arms x 5 seeds** | full A100 | 30 | 1,920 |
+| re-run A2 and B | 10 GB slice | 4 | 64 |
+| **committed** | | **56** | **≈2,432** |
+| Gemma arm, conditional | full A100 | 10 | 640 |
+| **ceiling** | | | **≈3,072 of 10,000** |
+
+The fourth arm costs ~480 credits, under 5% of the allocation.
+
+### Disclosure
+
+The pairing discrepancy was found by reading their Appendix B.1 against gate G0-4 on 18 Nov,
+before any training. The direction of the predicted effect was **not** known in advance and
+is not derivable from either paper: both report a single number per cell with no pairing
+ablation. C1's prediction above is blind.
