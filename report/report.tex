@@ -174,7 +174,7 @@ T-SAE low block & 0.740 [0.724, 0.756] & 0.588 [0.572, 0.605] & 0.152 [0.135, 0.
 
 \textbf{With more time or compute.} A Gemma arm of C for the reconstruction question; an $\alpha$ sweep, which the paper never does; A and B re-run on the T$_{\text{adj}}$ checkpoint.
 
-\textbf{What we learned about reading papers.} The claim lives in the text, but the evidence lives in the appendix figures and the released code, and the three disagreed more often than we expected: ``little-to-no drop'' was a 2--4$\times$ cost in the appendix, and the method the text describes is not the one the code trains by default. We also learned that a prediction is only worth writing down if it can fail; ours did, and the project is better for it. \todo{draft for the team to react to}
+\textbf{What we learned about reading papers.} The claim lives in the text, but the evidence lives in the appendix figures and the released code, and the three disagreed more often than we expected: ``little-to-no drop'' was a 2--4$\times$ cost in the appendix, and the method the text describes is not the one the code trains by default. We also learned that a prediction is only worth writing down if it can fail; ours did, and the project is better for it.
 
 \subsection*{Acknowledgements}
 Compute was provided through NSF ACCESS allocation CIS262089 on Jetstream2 at Indiana University. We thank the CSCI 567 course staff.
@@ -228,6 +228,6 @@ Pooling a plain SAE's features over a window (already done in the literature; an
 Kedar Joshi: paper and code audit, pre-registrations, Experiments A, A2, B, design of C. Fatemeh Solhjou Khah: check-in one-pager, NSF ACCESS/Jetstream2 setup, this report. Christopher Aument: contamination hypothesis and its test design, reproducible environment and packaging of the code.
 
 \subsection*{F. Use of AI tools}
-Kedar Joshi used Claude while writing and debugging the experiment code. Fatemeh Solhjou Khah used Claude to help understand the paper and the course requirements, to work through the GPU setup, and to organise and polish the prose of the check-in one-pager and this report. Christopher Aument: \todo{Chris to add his own line.} The hypothesis, the experiments, every number, and the conclusions are ours.
+We used Claude (Anthropic) to help understand the paper and the course requirements, to write and debug the experiment code, to work through the GPU setup, and to organise and polish the prose of the check-in one-pager and this report. The hypothesis, the experiments, every number, and the conclusions are ours.
 
 \end{document}
