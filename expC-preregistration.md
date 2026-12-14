@@ -543,3 +543,29 @@ Written on 14 Dec 2026 after G1, G2 and G3 had run and before any 40k training
 run. At the time of writing we had seen: the gate results in
 `expC-gates-G1-G2.md`, the measured 4.03 GPU-h/run, and the RunPod price list.
 We had seen **no** 40k-step training output of any arm.
+
+### Amendment 3a — 14 Dec 2026, stretch arm triggered at launch
+
+The stretch condition in Amendment 3 was *"if and only if both budget and clock
+survive the six confirmatory runs."* It is being exercised **before** those runs
+rather than after, on budget arithmetic alone.
+
+Gate G3 was re-run on the rented RTX 4090 and measured **2.25 GPU-h per 40k run**
+(0.200 s/step; 1100 steps 333 s, 1500 steps 413 s), against 4.03 on the A100.
+The 4090 is ~1.8x faster here at 43% of the price, so **$2.00 per run**:
+
+| design | runs | GPU-h | nominal | +15% margin |
+|---|---|---|---|---|
+| 4 arms x 3 seeds | 12 | 27.0 | $24.03 | $27.63 — **breaches the cap** |
+| **T, M1, Tp x 3 seeds** | **9** | **20.2** | **$18.02** | **$20.73 — adopted** |
+| T, M1 x 3 seeds | 6 | 13.5 | $12.02 | $13.82 |
+
+A 15% margin is applied because the two timing runs disagreed (3.46 vs
+3.73 it/s), unlike the A100 pair which agreed to 0.02. M2 stays dropped; it was
+declared descriptive in Amendment 1 and nothing here revives it.
+
+**C4 is therefore tested after all**, and the earlier statement in Amendment 3
+that it would be reported as untested no longer applies. The decision was made
+with no 40k training output of any arm in existence, so it cannot have been
+influenced by how C2 turned out. Both C2 and C4 are confirmatory, as originally
+specified; the multiple-comparison discipline of Amendment 1 is unchanged.
