@@ -186,3 +186,68 @@ initialisation half is the part that had to pass before spending the seed budget
 | **G1** | **PASS**, two new findings (G1b confirms G0-2; G1c new) | no |
 | **G2** | **PASS** after the two-line seed patch; token-id half deferred to G3 | no |
 | G3 | not started | — |
+
+---
+
+## G3 — timing. **FIRED.** Run 14 Dec on a RunPod A100 PCIe 80GB.
+
+Jetstream2's GPU flavors (A100/L40S/H100) have been at capacity since 28 Oct
+(incident still open, no ETA), and the class allocation sits at 25/25 instances,
+so G3 and the runs moved to rented compute.
+
+Two timed runs, so the slope separates per-step cost from fixed startup:
+
+```
+1100 steps   389 s   (2.83 it/s)
+1500 steps   534 s   (2.81 it/s)      wall 542 s, so startup ~8 s
+```
+
+The two rates agree to 0.02 it/s, so the slope is measurement, not noise.
+
+```
+per-step    0.3625 s
+one 40k run 4.03 GPU-hours      pre-registration assumed 1.50 -> 2.68x over
+```
+
+**G3 therefore fires**, and the pre-registered fallback applies: *"drop to 3
+seeds across all arms before dropping an arm."*
+
+| design | runs | GPU-h | cost @ $2.09 | 2 pods |
+|---|---|---|---|---|
+| 4 arms x 5 seeds, as written | 20 | 80.6 | $168 | 40.3 h |
+| **4 arms x 3 seeds, adopted** | **12** | **48.4** | **$101** | **24.2 h** |
+| 3 arms x 3 seeds | 9 | 36.3 | $76 | 18.1 h |
+
+Adopted: **four arms, three seeds.** Every arm survives, so both confirmatory
+contrasts remain — T vs M1 for the capacity trade, T vs Tp for the pairing-mode
+question. Three seeds is the course guide's stated minimum. The full design fits
+the clock only with no margin for a failed run.
+
+### Two options considered and rejected
+
+- **Raising `n_ctxs` to cut buffer-refill overhead.** 2.8 it/s is slow for a
+  160M model because the buffer refills every ~500 steps by running Pythia over
+  1000 x 256 tokens. Enlarging it would change the data stream, invalidating the
+  token-order pairing G2 certified, and would deviate from the authors' config.
+- **Shortening the run below 40,000 steps.** G0-3 established that the released
+  checkpoint *is* the 40k snapshot of a 200k-step schedule. Matching it is the point.
+
+### G3c — a third dead-argument finding
+
+`warmup_steps` is hardcoded to 1000 in both `trainer_cfg` dicts, and
+`get_lr_schedule` asserts `0 <= warmup_steps < steps`. **No run shorter than
+1001 steps is possible** without patching, though nothing in the CLI says so.
+Same species as G1c: a default that silently forbids what the interface offers.
+
+`train_baseline.py` also accepts `--temporal`, `--contrastive` and `--temp_alpha`
+while its `trainer_cfg` ignores all three. The fan-out never passes them to M1,
+so no run command describes something that did not happen.
+
+### Status
+
+| gate | verdict |
+|---|---|
+| G0 | closed 17 Nov, four findings |
+| G1 | PASS, two findings |
+| G2 | PASS after the two-line seed patch |
+| **G3** | **FIRED at 2.68x. Fallback adopted: 4 arms x 3 seeds, 48.4 GPU-h** |
