@@ -251,3 +251,12 @@ so no run command describes something that did not happen.
 | G1 | PASS, two findings |
 | G2 | PASS after the two-line seed patch |
 | **G3** | **FIRED at 2.68x. Fallback adopted: 4 arms x 3 seeds, 48.4 GPU-h** |
+
+### G3 postscript — the projection was wrong in both directions
+
+G3's 2.25 GPU-h/run came from a two-point slope on the *temporal* entrypoint at
+1100 and 1500 steps. Measured at 40,000 steps: T took 3.22 h (+43%) and M1 took
+1.77 h (-21%). The constant-marginal-cost assumption behind the two-point
+method does not hold out to 40k, and the per-arm difference was never measured
+at all. Recorded in `expC-runlog.md`; the gate's arithmetic was right, its
+method was not.
