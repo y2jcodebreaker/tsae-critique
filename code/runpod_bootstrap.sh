@@ -7,6 +7,7 @@
 # Leaves a working tree at $WORK and prints the G3 projection at the end.
 set -euo pipefail
 
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # absolute: survives the cd below
 WORK="${WORK:-/workspace}"
 SRC="$WORK/temporal-saes"
 ENTRY="$SRC/dictionary_learning/dictionary_learning"
@@ -43,16 +44,18 @@ for fname, anchor in (
 PYEOF
 
 echo "=============== 4. gate G2 (pairing) ==============="
-python -I "$(dirname "$0")/gate_g2_pairing.py" "$SRC" || { echo "G2 FAILED - stop, do not spend the seed budget"; exit 1; }
+python -I "$HERE/gate_g2_pairing.py" "$SRC" || { echo "G2 FAILED - stop, do not spend the seed budget"; exit 1; }
 
 echo "=============== 5. gate G3 (timing) ==============="
 # Two short runs at different step counts. The SLOPE is the true per-step cost;
 # the intercept is fixed startup (model load, buffer fill). A single run would
 # conflate the two and over-project the 40k-step cost.
 cd "$ENTRY"
+declare -A WALL
 for N in 100 300; do
   echo "  --- timing run, $N steps"
-  /usr/bin/time -f "STEPS=$N WALL=%e" python train_temporal.py \
+  START=$SECONDS
+  python train_temporal.py \
       --model EleutherAI/pythia-160m --layer 8 \
       --temporal r --contrastive --temp_alpha 0.1 \
       --k 20 --expansion-factor 32 --batch-size 512 \
@@ -60,9 +63,10 @@ for N in 100 300; do
       --seed 0 --disable-wandb \
       --save-path "$WORK/ckpt" --run-name "g3_timing_$N" \
       2>&1 | tail -3
+  WALL[$N]=$(( SECONDS - START ))
+  echo "  STEPS=$N WALL=${WALL[$N]}s"
 done
 
 echo
 echo "=============== 6. projection ==============="
-echo "Take the two WALL values above and run:"
-echo "  python -I code/g3_project.py <wall_100> <wall_300>"
+python -I "$HERE/g3_project.py" "${WALL[100]}" "${WALL[300]}" "${PRICE:-2.09}" "${PODS:-2}"
