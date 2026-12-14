@@ -1,0 +1,24 @@
+diff --git a/dictionary_learning/dictionary_learning/train_baseline.py b/dictionary_learning/dictionary_learning/train_baseline.py
+index 0a6b9d9..2b50b28 100644
+--- a/dictionary_learning/dictionary_learning/train_baseline.py
++++ b/dictionary_learning/dictionary_learning/train_baseline.py
+@@ -190,6 +190,7 @@ if __name__ == "__main__":
+         "lm_name": args.model,
+         "group_fractions": [0.2, 0.8],
+         "group_weights": [0.2, 0.8],
++        "seed": args.seed,
+ 
+     }
+ 
+diff --git a/dictionary_learning/dictionary_learning/train_temporal.py b/dictionary_learning/dictionary_learning/train_temporal.py
+index be2501d..5191a13 100644
+--- a/dictionary_learning/dictionary_learning/train_temporal.py
++++ b/dictionary_learning/dictionary_learning/train_temporal.py
+@@ -194,6 +194,7 @@ if __name__ == "__main__":
+         "group_weights": [0.2, 0.8],
+         "temp_alpha": args.temp_alpha,
+         "contrastive": args.contrastive,
++        "seed": args.seed,
+         # "l1_penalty": args.mu,
+         # "dict_class_kwargs": {
+         #     "same_init_for_all_layers": args.same_init_for_all_layers,
