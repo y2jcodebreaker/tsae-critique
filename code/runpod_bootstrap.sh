@@ -46,6 +46,12 @@ PYEOF
 echo "=============== 4. gate G2 (pairing) ==============="
 python -I "$HERE/gate_g2_pairing.py" "$SRC" || { echo "G2 FAILED - stop, do not spend the seed budget"; exit 1; }
 
+if [ -n "${SKIP_G3:-}" ]; then
+  echo "=============== 5. gate G3 SKIPPED (SKIP_G3 set) ==============="
+  echo "  environment is ready; launch run_expC.sh directly."
+  exit 0
+fi
+
 echo "=============== 5. gate G3 (timing) ==============="
 # Two short runs at different step counts. The SLOPE is the true per-step cost;
 # the intercept is fixed startup (model load, buffer fill). A single run would
