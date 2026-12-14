@@ -51,8 +51,10 @@ echo "=============== 5. gate G3 (timing) ==============="
 # the intercept is fixed startup (model load, buffer fill). A single run would
 # conflate the two and over-project the 40k-step cost.
 cd "$ENTRY"
+# warmup_steps is hardcoded to 1000 in both trainer_cfg dicts and the LR
+# schedule asserts warmup < steps, so any timing run must exceed 1000 steps.
 declare -A WALL
-for N in 100 300; do
+for N in 1100 1500; do
   echo "  --- timing run, $N steps"
   START=$SECONDS
   python train_temporal.py \
@@ -69,4 +71,4 @@ done
 
 echo
 echo "=============== 6. projection ==============="
-python -I "$HERE/g3_project.py" "${WALL[100]}" "${WALL[300]}" "${PRICE:-2.09}" "${PODS:-2}"
+python -I "$HERE/g3_project.py" "${WALL[1100]}" "${WALL[1500]}" "${PRICE:-2.09}" "${PODS:-2}"

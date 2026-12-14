@@ -4,14 +4,14 @@ Two points separate fixed startup (model load, activation-buffer fill) from the
 marginal per-step cost. Projecting from a single short run conflates them and
 inflates the estimate.
 
-Usage:  python -I code/g3_project.py <wall_100> <wall_300> [$/hr] [pods]
+Usage:  python -I code/g3_project.py <wall_1100> <wall_1500> [$/hr] [pods]
 
   $/hr  price of the card actually rented (default 2.09, RunPod A100 PCIe 80GB)
   pods  how many you can run in parallel (default 2, the A100 PCIe cap)
 """
 import sys
 
-N1, N2 = 100, 300
+N1, N2 = 1100, 1500   # must exceed the hardcoded warmup_steps=1000
 STEPS = 40_000
 DESIGNS = {
     "full: T, M2, Tp, M1 x 5 seeds": 20,
