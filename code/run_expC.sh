@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # Experiment C fan-out: 4 arms x 3 paired seeds = 12 runs of 40,000 steps.
 #
-#   single pod:   bash code/run_expC.sh
-#   N pods:       POD_ID=0 N_PODS=3 bash code/run_expC.sh     # on pod 0
-#                 POD_ID=1 N_PODS=3 bash code/run_expC.sh     # on pod 1, etc.
+#   confirmatory pass (Amendment 3):
+#       ARMS="T M1" POD_ID=0 N_PODS=2 bash code/run_expC.sh
+#       ARMS="T M1" POD_ID=1 N_PODS=2 bash code/run_expC.sh
+#   stretch pass, only if budget and clock survive:
+#       ARMS="Tp" bash code/run_expC.sh
+#
+# Loop order is seed-major, so each seed completes across all arms before the
+# next begins. Stopping early therefore leaves whole paired seeds, not fragments.
 #
 # Resumable: a run whose ae.pt already exists is skipped, so re-running after a
 # crash costs nothing. Run it under tmux -- it outlives an ssh drop.
@@ -15,6 +20,7 @@ OUT="${OUT:-/workspace/ckpt}"
 LOG="${LOG:-/workspace/expC-log.tsv}"
 STEPS="${STEPS:-40000}"
 SEEDS="${SEEDS:-0 1 2}"
+ARMS="${ARMS:-T M2 Tp M1}"
 POD_ID="${POD_ID:-0}"
 N_PODS="${N_PODS:-1}"
 
@@ -42,7 +48,7 @@ cd "$ENTRY" || { echo "no such dir: $ENTRY"; exit 1; }
 
 idx=0; ran=0; skipped=0; failed=0
 for seed in $SEEDS; do
-  for arm in T M2 Tp M1; do
+  for arm in $ARMS; do
     if [ $(( idx % N_PODS )) -ne "$POD_ID" ]; then idx=$((idx+1)); continue; fi
     idx=$((idx+1))
     name="${arm}_seed${seed}"
@@ -72,6 +78,6 @@ for seed in $SEEDS; do
 done
 
 echo
-echo "pod $POD_ID of $N_PODS: $ran ran, $skipped skipped, $failed failed"
+echo "pod $POD_ID of $N_PODS, arms [$ARMS] seeds [$SEEDS]: $ran ran, $skipped skipped, $failed failed"
 echo "log: $LOG"
 [ "$failed" -eq 0 ] || exit 1

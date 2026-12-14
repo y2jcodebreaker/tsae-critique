@@ -462,3 +462,84 @@ The pairing discrepancy was found by reading their Appendix B.1 against gate G0-
 before any training. The direction of the predicted effect was **not** known in advance and
 is not derivable from either paper: both report a single number per cell with no pairing
 ablation. C1's prediction above is blind.
+
+---
+
+## Amendment 3 — 14 Dec 2026, before any training run
+
+**This amendment is forced by resources, not by evidence.** Nothing we have
+learned about T-SAE motivates it. Recording that plainly is the point of writing
+it down before the runs rather than after.
+
+### What happened
+
+1. **Jetstream2 became unusable for this experiment.** Its A100/L40S/H100 flavors
+   have been at or near capacity since 28 Oct 2026 (incident still open on
+   14 Dec, no ETA, text warns that launching or unshelving scarce GPU flavors
+   "may result in errors"). The shared class allocation stands at 25/25
+   instances, so no new instance can be created. Compute moved to rented
+   hardware: **RunPod, RTX 4090 24 GB**, not the A100 the course provides.
+2. **Gate G3 fired.** Measured 4.03 GPU-h per 40,000-step run against the
+   pre-registered estimate of 1.50 — a 2.68x overrun, from two timed runs whose
+   rates agree to 0.02 it/s.
+3. **A hard budget of US$25** applies, this being out-of-pocket rather than
+   allocation compute.
+
+### The change
+
+| | pre-registered | now |
+|---|---|---|
+| arms | T, M2, Tp, M1 | **T, M1** |
+| seeds | 5 | **3** (the course guide's stated minimum) |
+| steps | 40,000 | **40,000, unchanged** |
+| pairing | shared init and token order | unchanged |
+| hardware | A100 40 GB (Jetstream2) | RTX 4090 24 GB (RunPod) |
+
+The seed reduction is the fallback this pre-registration already committed to:
+*"drop to 3 seeds across all arms before dropping an arm."* The arm reduction
+goes beyond it and is new here.
+
+### Why these two arms and not others
+
+**T vs M1 is the confirmatory contrast for C2**, and C2 is the matched test of
+our alternative hypothesis. Experiment A2 found the capacity trade (slow-minus-
+fast FVE gap +0.161) but our own Results section records why that is not yet
+conclusive: Gemma Scope is not nested, so the gap mixes the contrastive effect
+with the effect of being the first 20% of a nested dictionary. M1 is a nested
+Matryoshka with no temporal term. It is the control that separates them.
+
+**40,000 steps is retained deliberately**, at the cost of arms. G0-3 established
+that the released checkpoint *is* the 40k snapshot of a 200k-step schedule, so
+40k is what makes gate G4's positive control — reproducing the paper's Pythia
+FVE — mean anything. Since G0 found four places where the released code
+disagrees with the paper, the fidelity of our own pipeline is contestable, and
+the positive control is how we defend it. A cheaper design at fewer steps would
+have bought more arms and forfeited that defence.
+
+### What this costs us
+
+- **C4 is not tested.** The pairing-mode explanation of the Persistent SAEs
+  smoothness reversal (random-earlier vs adjacent) remains a stated hypothesis
+  with a cited basis (their App. B.1) and no experiment of ours behind it. The
+  report must present it as such and must not imply otherwise.
+- **M2 is not run**, so the contrastive form cannot be separated from the
+  temporal machinery. Both contrasts involving it were already declared
+  descriptive, so no confirmatory claim is lost.
+- **Three seeds, not five.** The secondary contrasts were under-powered at five
+  and are more so at three. Only C2 is reported as confirmatory.
+- **Different hardware** from the course allocation. Arms remain matched to each
+  other, which is what the contrast requires, but absolute timings and any
+  numerical comparison with the authors' runs inherit this difference.
+
+### Stretch, pre-committed now so it cannot be chosen after seeing results
+
+If and only if both budget and clock survive the six confirmatory runs, add
+**Tp x 3 seeds** for C4. If added, C4 is reported with its own interval and may
+not be used to rescue or undermine C2. If not added, C4 is reported as untested.
+
+### Disclosure
+
+Written on 14 Dec 2026 after G1, G2 and G3 had run and before any 40k training
+run. At the time of writing we had seen: the gate results in
+`expC-gates-G1-G2.md`, the measured 4.03 GPU-h/run, and the RunPod price list.
+We had seen **no** 40k-step training output of any arm.
