@@ -569,3 +569,74 @@ that it would be reported as untested no longer applies. The decision was made
 with no 40k training output of any arm in existence, so it cannot have been
 influenced by how C2 turned out. Both C2 and C4 are confirmatory, as originally
 specified; the multiple-comparison discipline of Amendment 1 is unchanged.
+
+## Amendment 4 — Experiment C terminated by credit exhaustion, 15 Dec 2026
+
+**This amendment is forced by resources, not by evidence.** It is written after
+the fact, which Amendments 1-3a were not, and that difference is stated plainly
+rather than hidden.
+
+### What happened
+
+Both RunPod pods were terminated when the account's credit ran out, between
+01:50 UTC (last successful status check, both pods alive and training) and the
+discovery shortly after. Termination destroys the pod volume. Of the nine
+planned runs:
+
+| run | state |
+|---|---|
+| `T_seed0` | **complete, held locally** (11,610 s, ok) |
+| `M1_seed0` | **complete, held locally** (6,362 s, exit-code artefact only) |
+| `T_seed1` | completed 00:54:20 UTC, saved to a destroyed volume — **lost** |
+| `Tp_seed0`, `Tp_seed1` | in flight, **lost** |
+| `M1_seed1`, `T_seed2`, `Tp_seed2`, `M1_seed2` | never started |
+
+### What survives, and why it was not selected on its outcome
+
+`T_seed0` and `M1_seed0` were transferred off the pods at ~23:58 UTC on 14 Dec,
+before `T_seed1` had finished and before any metric of any kind had been
+computed on any checkpoint. They were chosen because they were the only two
+runs then complete, not for anything about their contents. The only quantities
+derived from them before the loss were tensor shapes, dtypes, `k`,
+`group_sizes`, `threshold`, and a diff of the two `config.json` files — nothing
+bearing on either hypothesis. Integrity of the surviving sample is therefore not
+a function of its results. Verified on arrival:
+
+```
+T_seed0   100,734,544 B   sha256 c756ea6b981fe4c0...
+M1_seed0  100,734,544 B   sha256 88337b11cbe184f0...
+```
+
+### Consequences for the pre-registered claims
+
+**C2 survives at one seed.** The surviving pair is a matched contrast: the two
+`config.json` files differ in exactly `trainer_class`, `dict_class`, `temporal`
+and the run label, and agree on all 19 other trainer keys and the entire buffer
+block, including `seed: 0`. G2 separately certified identical initialisation
+and identical token order. So the pair isolates the intervention as designed —
+what it loses is replication, not matching.
+
+C2 can therefore support a **directional** statement about the seed-0 pair. It
+cannot support any statement about reliability across seeds, effect-size
+confidence intervals across runs, or the significance tests Amendment 1
+specified, all of which assumed n = 3 paired seeds. Those are reported as
+not performed, not as null results. Any per-sequence bootstrap reported from
+this pair quantifies variability **across sequences within one pair of runs**,
+which is a different and much weaker population than the one pre-registered;
+wherever such an interval appears it must name that population explicitly.
+
+**C4 is untested.** No Tp run reached a checkpoint. This restores the position
+of Amendment 3 ("C4 reported as untested") and withdraws Amendment 3a, whose
+stretch arm the budget never actually delivered. Amendment 3a's reasoning was
+sound when written and is left in place unedited; it simply did not survive
+contact with the hardware.
+
+### What is not claimed
+
+No result here is strengthened by the loss. The single surviving pair was not
+chosen, the lost runs were not discarded, and no arm was dropped because its
+numbers were unwelcome. The budget cap of $25 was set before launch and held;
+what failed was the projection of how much compute that cap bought (see
+`expC-runlog.md`, where G3's two-point timing method is shown to have
+understated the temporal arms by 43% and to have missed a 17.8% difference
+between the two hosts).

@@ -187,3 +187,54 @@ config whether the contrastive loss was active.** Provenance here rests on the
 run name and on `code/run_expC.sh` in this repository, which is why the exact
 command per arm is recorded there rather than reconstructed later. Same species
 as the dead-argument findings: the interface records less than it appears to.
+
+## Incident 2 — credit exhaustion, both pods terminated 15 Dec 2026
+
+At 01:50 UTC both pods were confirmed alive and training (`e2914ed` on
+`Tp_seed0`, `65b4f9d` on `Tp_seed1`, both at 100% GPU). Shortly after, the
+account's credit was exhausted and RunPod terminated both. Termination destroys
+the pod volume; both were gone from the console, not merely stopped, so no
+volume recovery was possible.
+
+Final state of the nine-run design:
+
+| run | wall | status |
+|---|---|---|
+| `T_seed0` | 11,610 s | complete, **held locally** |
+| `M1_seed0` | 6,362 s | complete, **held locally** |
+| `T_seed1` | 9,855 s | complete, logged `ok` at 00:54:20 UTC, **lost with the volume** |
+| `Tp_seed0` | ~2.5 h in | lost |
+| `Tp_seed1` | ~1 h in | lost |
+| `M1_seed1`, `T_seed2`, `Tp_seed2`, `M1_seed2` | — | never started |
+
+Three runs reached a checkpoint; two were off the pods in time.
+
+### Why the budget ran out before the design finished
+
+Not overspend against the cap — the $25 cap was set before launch and was never
+raised. The failure is in the projection of what it bought, and it compounded
+three ways:
+
+1. **G3's two-point slope understated the temporal arms by 43%** (2.25 h
+   projected, 3.22 h measured on `e2914ed`). The method assumes constant
+   marginal per-step cost and was fitted over steps 1100-1500.
+2. **It was fitted on one arm and applied to all.** M1 came in at 1.77 h, 21%
+   *under* projection, so the error was not a uniform scaling.
+3. **The two hosts differed by 17.8%** on identical work (`T_seed0` 11,610 s on
+   `e2914ed` vs `T_seed1` 9,855 s on `65b4f9d`), a term the single-host gate
+   could not see at all.
+
+None of these was visible before launch from a gate run on one arm, on one
+host, over 400 steps. The lesson for any future version of G3 is that a timing
+gate must span the arms it will be used to price and, when the design is
+sharded, more than one host.
+
+### Collection, in hindsight
+
+The one procedural thing that worked: `T_seed0` and `M1_seed0` were pulled at
+~23:58 UTC on 14 Dec, as soon as a complete pair existed, rather than at the
+end. The stated reason at the time was to validate the analysis path early. It
+also happens to be the only reason any Experiment C data exists. Had collection
+waited for the design to finish, the loss would have been total.
+
+`T_seed1` finished 56 minutes after that transfer and was never pulled.
