@@ -238,3 +238,52 @@ also happens to be the only reason any Experiment C data exists. Had collection
 waited for the design to finish, the loss would have been total.
 
 `T_seed1` finished 56 minutes after that transfer and was never pulled.
+
+## Restore attempt — pod `4e112fe4435b`, 15 Dec 2026
+
+After Incident 2, $10 of credit was added and a single RTX 4090 pod deployed to
+re-run the two arms the confirmatory contrast needs at the two lost seeds:
+`ARMS="T M1" SEEDS="1 2"`, four runs. The stretch arm Tp is not attempted and
+stays withdrawn under Amendment 4.
+
+One pod rather than two, deliberately: it halves exposure to another credit
+exhaustion, and the extra wall time is free against a Thursday deadline.
+
+### The re-runs reproduce the lost runs, they do not merely resemble them
+
+G2 was re-run on this host and returned the same initialisation hashes as the
+two destroyed pods:
+
+| seed | hash |
+|---|---|
+| 0 | `1353adfcde3b4289` |
+| 1 | `665f629e20618aec` |
+| 2 | `ea3608ee899578b1` |
+
+Seed 0's hash matches the pair already held locally, which is the cross-host
+check that licenses comparing a re-run against it. Seeds 1 and 2 match what the
+destroyed pods used, so `T_seed1` as re-run here is the same run that was lost,
+not a replacement for it. G2.3 again shows T, M1, M2 and Tp identical at each
+seed, so the arms remain paired.
+
+The EXPC-C patch to `train_baseline.py` was re-applied (the bootstrap clones the
+authors' repo fresh, so the earlier patch did not carry over).
+
+### Budget, with the rate now confirmed rather than inferred
+
+The $0.89/GPU-h figure used throughout this file was my own back-derivation
+until this point; it was checked against the RunPod console on 15 Dec and is
+correct. $10 therefore buys 11.24 h. Four runs at the slower host's measured
+rates need 10.6 h, plus ~0.3 h of bootstrap already billed: **about 25 minutes
+of margin**. n = 2 paired seeds is the deliverable; n = 3 is a bonus contingent
+on this host not being slower than the slowest one seen so far.
+
+### Collection discipline, changed in response to Incident 2
+
+Checkpoints are pulled **as each seed completes**, not at the end. The loop is
+seed-major, so both arms of seed 1 finish before seed 2 starts, and pulling at
+that boundary makes n = 2 unloseable regardless of what happens to the credit
+afterwards. Incident 2 lost `T_seed1` precisely because collection was deferred;
+the fix is cadence, not scale.
+
+Loop launched 2026-12-15 19:56:49 UTC.
