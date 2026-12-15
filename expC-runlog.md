@@ -111,3 +111,79 @@ interpretation.
 The two pods have **separate filesystems** and terminating a pod destroys its
 disk. Before terminating either: pull all checkpoints from both, and merge the
 two `expC-log.tsv` files, each of which records only its own pod's runs.
+
+## Artifact verification — the C2 pair at seed 0
+
+`T_seed0` and `M1_seed0` were pulled off their respective pods on 2026-12-14
+(`runpodctl send`/`receive`) into `ckpt/`, both 100,734,544 bytes. The
+remaining seven runs were still training; this pair alone is the C2 contrast at
+seed 0 and was used to validate the analysis path before the rest landed.
+
+### State dicts are schema-identical
+
+Both hold the same seven tensors:
+
+| key | shape | dtype |
+|---|---|---|
+| `W_enc` | (768, 16384) | float32 |
+| `b_enc` | (16384,) | float32 |
+| `W_dec` | (16384, 768) | float32 |
+| `b_dec` | (768,) | float32 |
+| `k` | scalar | int32 |
+| `threshold` | scalar | float32 |
+| `group_sizes` | (2,) | int64 |
+
+`k = 20` and `group_sizes = [3276, 13108]` in both (0.2 x 16384 = 3276.8, floored;
+the two sum to 16384). `threshold` is learned and differs as expected:
+T 1.179814, M1 1.035698.
+
+**Consequence for the analysis code.** `block_fve.py` and `spectral_cka.py`
+were written for A2, where the external reference was Gemma Scope: a `.npz`
+whose JumpReLU forward is `x @ W_enc + b_enc`, with no pre-decoder-bias
+subtraction. M1 is not that. It comes from the same `dictionary_learning`
+codebase as T and carries an identical schema, so **the M1 baseline must go
+through the same forward as T** --
+`relu((x - b_dec) @ W_enc + b_enc)` gated at `threshold` -- not through the
+Gemma Scope branch. Routing it through the `gs` branch would silently subtract
+no bias and return a plausible but wrong reconstruction, biased toward making
+the baseline look worse, i.e. toward flattering this critique. Noted here
+because the error would not raise.
+
+### Trainer configs differ only in the intervention
+
+Diffing `config.json` across the two runs, over both the `trainer` and `buffer`
+blocks:
+
+| key | T_seed0 | M1_seed0 |
+|---|---|---|
+| `trainer_class` | `TemporalMatryoshkaBatchTopKTrainer` | `MatryoshkaBatchTopKTrainer` |
+| `dict_class` | `TemporalMatryoshkaBatchTopKSAE` | `MatryoshkaBatchTopKSAE` |
+| `temporal` | `"r"` | *absent* |
+| `wandb_name` | `...-T_seed0_trainer_0` | `...-M1_seed0_trainer_0` |
+
+**Every other key is identical**, including `seed: 0`, `lr: 3e-4`,
+`steps: 40000`, `auxk_alpha: 0.03125`, `warmup_steps: 1000`,
+`threshold_beta: 0.999`, `threshold_start_step: 1000`, `top_k_aux: 384`,
+`activation_dim: 768`, `dict_size: 16384`, `group_fractions: [0.2, 0.8]`,
+`group_weights: [0.2, 0.8]`, `group_sizes: [3276, 13108]`, `k: 20`, `layer: 8`,
+`lm_name`, and the entire buffer block (`n_ctxs: 1000`, `ctx_len: 256`,
+`refresh_batch_size: 512`, `out_batch_size: 8192`, `io: "out"`).
+
+Two things follow. First, `seed: 0` appears in the saved artifact, so the
+two-line seed patch is confirmed to have taken effect in the recorded config
+and not only in the G2 hash check. Second, this is stronger matched-arm
+evidence than G2 produced: G2 showed the two arms start from identical
+parameters, while this shows they were configured identically in everything
+except the intervention under test. C2 is matched on all of it.
+
+### Provenance gap — `contrastive` and `temp_alpha` are not recorded
+
+Neither flag appears in `config.json`. T was run with
+`--contrastive --temp_alpha 0.1`, but the saved config is indistinguishable
+from what arm M2 (`--temporal r` without `--contrastive`) would have written:
+same `trainer_class`, same `temporal: "r"`, no record of the contrastive term
+or its weight. **A checkpoint from this codebase cannot be told from its own
+config whether the contrastive loss was active.** Provenance here rests on the
+run name and on `code/run_expC.sh` in this repository, which is why the exact
+command per arm is recorded there rather than reconstructed later. Same species
+as the dead-argument findings: the interface records less than it appears to.

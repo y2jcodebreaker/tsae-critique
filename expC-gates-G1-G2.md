@@ -20,7 +20,7 @@ in minutes.
 | key | train_temporal.py | train_baseline.py |
 |---|---|---|
 | `activation_dim` | from model | from model |
-| `dict_size` | `expansion_factor x activation_dim` | same |
+| `dict_size` | `16384`, hardcoded (`:160`) | `16384`, hardcoded (`:159`) |
 | `lr` | `3e-4` | `3e-4` |
 | `warmup_steps` | `1000` | `1000` |
 | `steps` | `args.max_steps` | `args.max_steps` |
@@ -260,3 +260,14 @@ G3's 2.25 GPU-h/run came from a two-point slope on the *temporal* entrypoint at
 method does not hold out to 40k, and the per-arm difference was never measured
 at all. Recorded in `expC-runlog.md`; the gate's arithmetic was right, its
 method was not.
+
+### G1d — a fourth dead argument, found post-hoc in the artifacts
+
+`--expansion-factor` (default 32) is accepted by both entrypoints and never
+used. `dictionary_size = 16384` is hardcoded; in `train_temporal.py` the line
+`# dictionary_size = args.expansion_factor * activation_dim` sits commented out
+directly above it. With Pythia-160m's `hidden_size = 768`, the real expansion is
+16384/768 = **21.33x, not the 32x the CLI implies**. G0 recorded the hardcoded
+width on 17 Nov; the G1a table above wrongly described `dict_size` as derived
+and has been corrected. Both arms get the same width, so no comparison is
+affected — only the description of what was run.
