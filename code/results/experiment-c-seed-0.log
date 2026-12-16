@@ -1,0 +1,4 @@
+/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/dictionary_learning/train_baseline.py:162: NNsightDeprecationWarning: LanguageModel is deprecated; use TransformersModel(repo_id, task='text-generation') instead.
+  model = LanguageModel(
+Device set to use meta
+  0%|          | 0/2000 [00:00<?, ?it/s]Device set to use cpu

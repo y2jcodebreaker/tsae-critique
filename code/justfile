@@ -1,0 +1,254 @@
+
+set dotenv-load
+set minimum-version := "1.59.0"
+
+# Paths
+PYTHON := "uv run python"
+CACHE := "./hf"
+TSAE := "./ckpt/ae.pt"
+GS_REPO := "google/gemma-scope-2b-pt-res"
+GS_FILE := "layer_12/width_16k/average_l0_22/params.npz"
+GS := join(CACHE, GS_REPO, GS_FILE)
+DEVICE := env_var_or_default("DEVICE", "auto")
+C_STEPS := env_var_or_default("C_STEPS", "50000")
+
+# Cloud Compute
+REMOTE := "ubuntu@149.165.155.167"
+REMOTE_DIR := "~/tsae-critique"
+
+default:
+    @just --list
+
+help:
+    @just --list
+
+# Environment
+check:
+    uv sync --locked
+    uv run python -c "import torch, transformers, datasets, sklearn; print('Environment OK'); print('Torch:', torch.__version__); print('CUDA build:', torch.version.cuda); print('CUDA available:', torch.cuda.is_available()); print('GPU:', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'None'); print('MPS:', torch.backends.mps.is_available())"
+
+hf-login:
+    @test -n "$HF_TOKEN" || (echo "HF_TOKEN is missing" && exit 1)
+    uv run hf auth login --token "$HF_TOKEN"
+
+hf-check:
+    uv run hf auth whoami
+
+# Deployment
+deploy:
+    rsync -az --info=progress2 --partial \
+        --exclude='.venv/' \
+        --exclude='__pycache__/' \
+        --exclude='.git' \
+        --exclude='.env' \
+        ../ {{REMOTE}}:{{REMOTE_DIR}}/
+
+pull-logs:
+    mkdir -p results/remote
+    rsync -az --info=progress2 \
+        --include='*/' \
+        --include='*.log' \
+        --exclude='*' \
+        {{REMOTE}}:{{REMOTE_DIR}}/code/results/ \
+        results/remote/
+
+remote:
+    ssh {{REMOTE}}
+
+# Resource acquisition (explicit)
+hf-saes-ckpt:
+    mkdir -p ckpt
+    uv run hf download \
+        alex-oesterling/temporal-saes \
+        trainer_0/ae.pt \
+        --local-dir ckpt
+    mv ckpt/trainer_0/ae.pt {{TSAE}}
+
+hf-gemmascope-ckpt:
+    mkdir -p ./hf/{{GS_REPO}}
+    uv run hf download \
+        {{GS_REPO}} \
+        {{GS_FILE}} \
+        --local-dir ./hf/{{GS_REPO}}
+
+
+# Resource reuse
+ensure-tsae:
+    @if [ ! -f "{{TSAE}}" ]; then just hf-saes-ckpt; fi
+
+ensure-gemmascope:
+    @if [ ! -f "{{GS}}" ]; then just hf-gemmascope-ckpt; fi
+
+ensure-resources: ensure-tsae ensure-gemmascope
+
+resources: ensure-resources
+
+# Activation collection (explicit regeneration)
+collect-a:
+    mkdir -p data
+    uv run python scripts/collect_activations.py \
+        --n-seq 100 \
+        --device {{DEVICE}} \
+        --cache-dir {{CACHE}} \
+        --out data/acts_100.pt
+
+collect-b:
+    mkdir -p data
+    uv run python scripts/collect_activations.py \
+        --n-seq 320 \
+        --keep-last 25 \
+        --device {{DEVICE}} \
+        --cache-dir {{CACHE}} \
+        --out data/acts_b_320x25.pt
+
+# Experiment C training. Invoke once per seed, e.g. `just train-c 0`.
+# The trainer's post-training loader expects this save path relative to its cwd.
+train-c seed="0":
+    #!/usr/bin/env bash
+    set -o pipefail
+    mkdir -p ../checkpoints results
+    cd ../temporal-saes/dictionary_learning
+    uv run --project .. python dictionary_learning/train_baseline.py \
+        --device {{DEVICE}} \
+        --model EleutherAI/pythia-160m \
+        --layer 8 \
+        --dict-size 16384 \
+        --k 20 \
+        --n-ctxs 100 \
+        --ctx-len 128 \
+        --seed {{seed}} \
+        --max-steps {{C_STEPS}} \
+        --run-name exp-c-seed-{{seed}} \
+        --disable-wandb \
+        --save-path ../../checkpoints 2>&1 | tee ../../code/results/test-c-seed-{{seed}}.log
+
+# Activation reuse
+ensure-acts-a:
+    @if [ ! -f data/acts_100.pt ]; then just collect-a; fi
+
+ensure-acts-b:
+    @if [ ! -f data/acts_b_320x25.pt ]; then just collect-b; fi
+
+ensure-activations: ensure-acts-a ensure-acts-b
+
+activations: ensure-activations
+
+# Activation refresh
+refresh-resources: hf-saes-ckpt hf-gemmascope-ckpt
+
+refresh-activations: collect-a collect-b
+
+refresh-all: refresh-resources refresh-activations
+
+# Input validation
+check-inputs:
+    @test -f {{TSAE}} || (echo "Missing TSAE checkpoint: {{TSAE}}" && exit 1)
+    @test -f {{GS}} || (echo "Missing Gemma Scope checkpoint: {{GS}}" && exit 1)
+
+check-acts-a:
+    @test -f data/acts_100.pt || (echo "Run: just collect-a" && exit 1)
+
+check-acts-b:
+    @test -f data/acts_b_320x25.pt || (echo "Run: just collect-b" && exit 1)
+
+check-activations: check-acts-a check-acts-b
+
+check-all: check-inputs check-activations
+
+# Experiment A
+experiment-a: check-inputs check-acts-a
+    #!/usr/bin/env bash
+    set -o pipefail
+    mkdir -p results
+    uv run python scripts/spectral_cka.py \
+        --acts data/acts_100.pt \
+        --tsae {{TSAE}} \
+        --gemmascope {{GS}} 2>&1 | tee results/experiment-a.log
+
+profile-a: check-inputs check-acts-a
+    #!/usr/bin/env bash
+    set -o pipefail
+    mkdir -p results
+    uv run python scripts/spectral_cka.py \
+        --profile \
+        --acts data/acts_100.pt \
+        --tsae {{TSAE}} \
+        --gemmascope {{GS}} 2>&1 | tee results/profile-a.log \
+
+# Experiment A2
+experiment-a2: check-inputs check-acts-a
+    #!/usr/bin/env bash
+    set -o pipefail
+    mkdir -p results
+    uv run python scripts/block_fve.py \
+        --acts data/acts_100.pt \
+        --tsae {{TSAE}} \
+        --gemmascope {{GS}} 2>&1 | tee results/experiment-a2.log
+
+profile-a2: check-inputs check-acts-a
+    #!/usr/bin/env bash
+    set -o pipefail
+    mkdir -p results
+    uv run python scripts/block_fve.py \
+        --profile \
+        --acts data/acts_100.pt \
+        --tsae {{TSAE}} \
+        --gemmascope {{GS}} 2>&1 | tee results/profile-a2.log
+
+# Experiment B
+experiment-b: check-inputs check-acts-b
+    #!/usr/bin/env bash
+    set -o pipefail
+    mkdir -p results
+    uv run python scripts/context_probe.py \
+        --acts data/acts_b_320x25.pt \
+        --tsae {{TSAE}} \
+        --gemmascope {{GS}} 2>&1 | tee results/experiment-b.log
+
+profile-b: check-inputs check-acts-b
+    #!/usr/bin/env bash
+    set -o pipefail
+    mkdir -p results
+    uv run python scripts/context_probe.py \
+        --profile \
+        --acts data/acts_b_320x25.pt \
+        --tsae {{TSAE}} \
+        --gemmascope {{GS}} 2>&1 | tee results/profile-b.log
+
+bootstrap-b4: check-inputs check-acts-b
+    #!/usr/bin/env bash
+    set -o pipefail
+    mkdir -p results
+    uv run python scripts/bootstrap_b4.py \
+        --acts data/acts_b_320x25.pt \
+        --tsae {{TSAE}} \
+        --gemmascope {{GS}} 2>&1 | tee results/bootstrap-b4.log
+
+profile-b4: check-inputs check-acts-b
+    #!/usr/bin/env bash
+    set -o pipefail
+    mkdir -p results
+    uv run python scripts/bootstrap_b4.py \
+        --profile \
+        --acts data/acts_b_320x25.pt \
+        --tsae {{TSAE}} \
+        --gemmascope {{GS}} 2>&1 | tee results/profile-b4.log
+
+# Experiment C: run one target per seed, for example:
+#   just train-c 0
+#   just train-c 1
+
+
+# Pipelines (acquire missing prerequisites)
+experiment-a-suite: ensure-resources ensure-acts-a experiment-a experiment-a2
+profile-a-suite: ensure-resources ensure-acts-a profile-a profile-a2
+
+experiment-b-suite: ensure-resources ensure-acts-b experiment-b bootstrap-b4
+profile-b-suite: ensure-resources ensure-acts-b profile-b profile-b4
+
+experiment-all: ensure-resources ensure-activations experiment-a experiment-a2 experiment-b bootstrap-b4
+profile-all: ensure-resources ensure-activations profile-a profile-a2 profile-b profile-b4
+
+# Analysis only (no acquisition or collection)
+experiment-rerun: check-all experiment-a experiment-a2 experiment-b bootstrap-b4
+profile-rerun: check-all profile-a profile-a2 profile-b profile-b4

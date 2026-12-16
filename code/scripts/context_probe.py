@@ -24,6 +24,7 @@ Caveats recorded in the results file: B3 is near-tautological for T-SAE (it
 measures the training objective), and B2's feature selection is fitted on the
 training documents so it transfers poorly for every method.
 """
+
 import argparse
 import logging
 from pathlib import Path
@@ -32,19 +33,21 @@ import numpy as np
 import torch
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
+from common.device import profile_phase
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)
 
 SEED = 0
-K_PER_CLASS = 10          # their hardcoded value
-N_TRAIN_DOCS = 160        # their 4000 // 25
+K_PER_CLASS = 10  # their hardcoded value
+N_TRAIN_DOCS = 160  # their 4000 // 25
 N_PAIRS = 8000
-MAX_SELECTED = 2500       # cap so pair features stay in memory
+MAX_SELECTED = 2500  # cap so pair features stay in memory
 
 
-def quiver_arrows(labels: np.ndarray, acts: np.ndarray,
-                  k: int = K_PER_CLASS) -> np.ndarray:
+def quiver_arrows(
+    labels: np.ndarray, acts: np.ndarray, k: int = K_PER_CLASS
+) -> np.ndarray:
     """Their feature selector: top-k per class by signed mean difference."""
     top: set[int] = set()
     for cls in np.unique(labels):
@@ -64,8 +67,9 @@ def encode_jumprelu(p: dict, x: torch.Tensor) -> torch.Tensor:
     return pre * (pre > p["threshold"])
 
 
-def _make_pairs(codes: np.ndarray, n_pairs: int,
-                rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+def _make_pairs(
+    codes: np.ndarray, n_pairs: int, rng: np.random.Generator
+) -> tuple[np.ndarray, np.ndarray]:
     """Balanced same-document / different-document index pairs."""
     n_doc, n_tok, _ = codes.shape
     half = n_pairs // 2
@@ -74,9 +78,14 @@ def _make_pairs(codes: np.ndarray, n_pairs: int,
     pos = np.stack([docs * n_tok + a, docs * n_tok + b], axis=1)
 
     d1 = rng.integers(0, n_doc, half)
-    d2 = (d1 + rng.integers(1, n_doc, half)) % n_doc   # guaranteed different
-    neg = np.stack([d1 * n_tok + rng.integers(0, n_tok, half),
-                    d2 * n_tok + rng.integers(0, n_tok, half)], axis=1)
+    d2 = (d1 + rng.integers(1, n_doc, half)) % n_doc  # guaranteed different
+    neg = np.stack(
+        [
+            d1 * n_tok + rng.integers(0, n_tok, half),
+            d2 * n_tok + rng.integers(0, n_tok, half),
+        ],
+        axis=1,
+    )
 
     idx = np.concatenate([pos, neg])
     y = np.concatenate([np.ones(half), np.zeros(half)]).astype(int)
@@ -135,9 +144,13 @@ def arm_b3(codes: np.ndarray, rng: np.random.Generator, n_docs: int) -> float:
     return float(roc_auc_score(y, (unit[idx[:, 0]] * unit[idx[:, 1]]).sum(axis=1)))
 
 
-def arm_b4(codes: np.ndarray, rng: np.random.Generator, n_docs: int,
-           near: tuple[int, int] = (1, 3),
-           far: tuple[int, int] = (15, 24)) -> tuple[float, float]:
+def arm_b4(
+    codes: np.ndarray,
+    rng: np.random.Generator,
+    n_docs: int,
+    near: tuple[int, int] = (1, 3),
+    far: tuple[int, int] = (15, 24),
+) -> tuple[float, float]:
     """B3 stratified by the gap between the two tokens. The decisive arm."""
     held = codes[n_docs:]
     n_doc, n_tok, _ = held.shape
@@ -152,8 +165,13 @@ def arm_b4(codes: np.ndarray, rng: np.random.Generator, n_docs: int,
 
         d1 = rng.integers(0, n_doc, half)
         d2 = (d1 + rng.integers(1, n_doc, half)) % n_doc
-        neg = np.stack([d1 * n_tok + rng.integers(0, n_tok, half),
-                        d2 * n_tok + rng.integers(0, n_tok, half)], axis=1)
+        neg = np.stack(
+            [
+                d1 * n_tok + rng.integers(0, n_tok, half),
+                d2 * n_tok + rng.integers(0, n_tok, half),
+            ],
+            axis=1,
+        )
 
         idx = np.concatenate([pos, neg])
         y = np.concatenate([np.ones(half), np.zeros(half)]).astype(int)
@@ -169,24 +187,27 @@ def main() -> None:
     ap.add_argument("--tsae", type=Path, required=True)
     ap.add_argument("--gemmascope", type=Path, required=True)
     ap.add_argument("--train-docs", type=int, default=N_TRAIN_DOCS)
+    ap.add_argument("--profile", action="store_true", help="print phase timings")
     args = ap.parse_args()
     n_docs = args.train_docs
 
-    blob = torch.load(args.acts, map_location="cpu", weights_only=True)
+    with profile_phase("load input files", enabled=args.profile):
+        blob = torch.load(args.acts, map_location="cpu", weights_only=True)
+        sd = torch.load(args.tsae, map_location="cpu", weights_only=True)
+        gs_raw = np.load(args.gemmascope)
     acts = blob["acts"].float()
     n_doc, n_tok, _ = acts.shape
     logger.info("activations %s (layer %d)", tuple(acts.shape), blob["layer"])
 
-    sd = torch.load(args.tsae, map_location="cpu", weights_only=True)
     sd = {k: (v.float() if v.is_floating_point() else v) for k, v in sd.items()}
     n_hi = int(sd["group_sizes"][0])
-    gs_raw = np.load(args.gemmascope)
     gs = {k: torch.tensor(gs_raw[k]).float() for k in gs_raw.files}
 
     flat_acts = acts.reshape(-1, acts.shape[-1])
-    with torch.no_grad():
-        f_t = encode_tsae(sd, flat_acts)
-        f_gs = encode_jumprelu(gs, flat_acts)
+    with profile_phase("encode activations", enabled=args.profile):
+        with torch.no_grad():
+            f_t = encode_tsae(sd, flat_acts)
+            f_gs = encode_jumprelu(gs, flat_acts)
 
     reps = {
         "gemmascope": f_gs,
@@ -198,62 +219,90 @@ def main() -> None:
     logger.info("\n=== GATES ===")
     assert n_doc >= 2 * n_docs, f"need >= {2*n_docs} docs, have {n_doc}"
     train_ids, test_ids = set(range(n_docs)), set(range(n_docs, n_doc))
-    logger.info("G2 disjointness  : %d train docs, %d test docs, overlap %d -> %s",
-                len(train_ids), len(test_ids), len(train_ids & test_ids),
-                "PASS" if not (train_ids & test_ids) else "FAIL")
-    _, y_chk = _make_pairs(np.zeros((10, n_tok, 2)), 1000,
-                           np.random.default_rng(SEED))
-    logger.info("G3 balance       : positive fraction %.3f -> %s", y_chk.mean(),
-                "PASS" if abs(y_chk.mean() - 0.5) < 0.02 else "FAIL")
+    logger.info(
+        "G2 disjointness  : %d train docs, %d test docs, overlap %d -> %s",
+        len(train_ids),
+        len(test_ids),
+        len(train_ids & test_ids),
+        "PASS" if not (train_ids & test_ids) else "FAIL",
+    )
+    _, y_chk = _make_pairs(np.zeros((10, n_tok, 2)), 1000, np.random.default_rng(SEED))
+    logger.info(
+        "G3 balance       : positive fraction %.3f -> %s",
+        y_chk.mean(),
+        "PASS" if abs(y_chk.mean() - 0.5) < 0.02 else "FAIL",
+    )
 
     results: dict[str, dict[str, float]] = {}
-    for name, rep in reps.items():
-        codes = rep.reshape(n_doc, n_tok, -1).numpy()
-        rng = np.random.default_rng(SEED)
-        logger.info("\n--- %s (%d features) ---", name, codes.shape[-1])
-        b1 = arm_b1(codes[:n_docs], rng, n_docs)
-        logger.info("  B1 their token split              acc %.4f (chance %.4f)",
-                    b1, 1 / n_docs)
-        b2 = arm_b2(codes, rng, n_docs)
-        logger.info("  B2 document-disjoint, pairwise    acc %.4f (chance 0.5)", b2)
-        b3 = arm_b3(codes, rng, n_docs)
-        logger.info("  B3 training-free cosine AUC       auc %.4f (chance 0.5)", b3)
-        b4n, b4f = arm_b4(codes, rng, n_docs)
-        logger.info("  B4 near pairs (gap 1-3)           auc %.4f", b4n)
-        logger.info("  B4 far  pairs (gap 15-24)         auc %.4f", b4f)
-        results[name] = {"B1": b1, "B2": b2, "B3": b3,
-                         "B4near": b4n, "B4far": b4f}
+    with profile_phase("context probe arms B1-B4", enabled=args.profile):
+        for name, rep in reps.items():
+            codes = rep.reshape(n_doc, n_tok, -1).numpy()
+            rng = np.random.default_rng(SEED)
+            logger.info("\n--- %s (%d features) ---", name, codes.shape[-1])
+            b1 = arm_b1(codes[:n_docs], rng, n_docs)
+            logger.info(
+                "  B1 their token split              acc %.4f (chance %.4f)",
+                b1,
+                1 / n_docs,
+            )
+            b2 = arm_b2(codes, rng, n_docs)
+            logger.info("  B2 document-disjoint, pairwise    acc %.4f (chance 0.5)", b2)
+            b3 = arm_b3(codes, rng, n_docs)
+            logger.info("  B3 training-free cosine AUC       auc %.4f (chance 0.5)", b3)
+            b4n, b4f = arm_b4(codes, rng, n_docs)
+            logger.info("  B4 near pairs (gap 1-3)           auc %.4f", b4n)
+            logger.info("  B4 far  pairs (gap 15-24)         auc %.4f", b4f)
+            results[name] = {"B1": b1, "B2": b2, "B3": b3, "B4near": b4n, "B4far": b4f}
 
     base = results["gemmascope"]
     logger.info("\n=== MARGIN over Gemma Scope baseline ===")
-    logger.info("NOTE: margins are NOT comparable across arms. B1 is %d-way "
-                "(chance %.4f); B2-B4 are binary (chance 0.5). Only B4 near vs "
-                "far is a like-for-like comparison.", n_docs, 1 / n_docs)
-    logger.info("%-12s %10s %10s %10s %10s %10s", "rep", "B1", "B2", "B3",
-                "B4near", "B4far")
+    logger.info(
+        "NOTE: margins are NOT comparable across arms. B1 is %d-way "
+        "(chance %.4f); B2-B4 are binary (chance 0.5). Only B4 near vs "
+        "far is a like-for-like comparison.",
+        n_docs,
+        1 / n_docs,
+    )
+    logger.info(
+        "%-12s %10s %10s %10s %10s %10s", "rep", "B1", "B2", "B3", "B4near", "B4far"
+    )
     for name, r in results.items():
         if name == "gemmascope":
             continue
-        logger.info("%-12s %+10.4f %+10.4f %+10.4f %+10.4f %+10.4f", name,
-                    *(r[k] - base[k] for k in
-                      ["B1", "B2", "B3", "B4near", "B4far"]))
+        logger.info(
+            "%-12s %+10.4f %+10.4f %+10.4f %+10.4f %+10.4f",
+            name,
+            *(r[k] - base[k] for k in ["B1", "B2", "B3", "B4near", "B4far"]),
+        )
 
     hi = results["tsae_high"]
-    logger.info("\nG1 replication   : T-SAE B1 acc %.4f vs chance %.4f -> %s",
-                hi["B1"], 1 / n_docs,
-                "PASS" if hi["B1"] > 10 / n_docs else "FAIL")
-    logger.info("G4 baseline      : Gemma Scope B1 acc %.4f -> %s", base["B1"],
-                "PASS" if base["B1"] > 10 / n_docs else "FAIL")
+    logger.info(
+        "\nG1 replication   : T-SAE B1 acc %.4f vs chance %.4f -> %s",
+        hi["B1"],
+        1 / n_docs,
+        "PASS" if hi["B1"] > 10 / n_docs else "FAIL",
+    )
+    logger.info(
+        "G4 baseline      : Gemma Scope B1 acc %.4f -> %s",
+        base["B1"],
+        "PASS" if base["B1"] > 10 / n_docs else "FAIL",
+    )
 
     drop_hi = hi["B4near"] - hi["B4far"]
     drop_base = base["B4near"] - base["B4far"]
     logger.info("\n=== THE DECISIVE COMPARISON ===")
-    logger.info("near-minus-far degradation: baseline %.4f, T-SAE high %.4f",
-                drop_base, drop_hi)
-    logger.info("T-SAE degrades %s with distance than the baseline -> %s",
-                "LESS" if drop_hi < drop_base else "MORE",
-                "local-smoothing account REFUTED" if drop_hi < drop_base
-                else "consistent with local smoothing")
+    logger.info(
+        "near-minus-far degradation: baseline %.4f, T-SAE high %.4f", drop_base, drop_hi
+    )
+    logger.info(
+        "T-SAE degrades %s with distance than the baseline -> %s",
+        "LESS" if drop_hi < drop_base else "MORE",
+        (
+            "local-smoothing account REFUTED"
+            if drop_hi < drop_base
+            else "consistent with local smoothing"
+        ),
+    )
 
 
 if __name__ == "__main__":

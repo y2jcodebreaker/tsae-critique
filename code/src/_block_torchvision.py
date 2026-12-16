@@ -12,6 +12,7 @@ written to disk and no installed package is modified.
 Delete this file if the environment is ever fixed properly
 (`pip install --force-reinstall torchvision` matched to the torch version).
 """
+
 import importlib.machinery
 import sys
 import types
@@ -55,12 +56,16 @@ class _Module(types.ModuleType):
 
 def install() -> None:
     """Register the stub in sys.modules. Safe to call more than once."""
-    for name in ["torchvision", "torchvision.transforms",
-                 "torchvision.transforms.v2", "torchvision.ops",
-                 "torchvision.io", "torchvision.utils"]:
+    for name in [
+        "torchvision",
+        "torchvision.transforms",
+        "torchvision.transforms.v2",
+        "torchvision.ops",
+        "torchvision.io",
+        "torchvision.utils",
+    ]:
         mod = _Module(name)
-        mod.__spec__ = importlib.machinery.ModuleSpec(
-            name, loader=None, origin="stub")
+        mod.__spec__ = importlib.machinery.ModuleSpec(name, loader=None, origin="stub")
         mod.__file__ = f"<stub {name}>"
         mod.__path__ = []
         mod.__version__ = "0.23.0"
