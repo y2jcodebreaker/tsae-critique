@@ -5,6 +5,8 @@ set minimum-version := "1.59.0"
 # Paths
 PYTHON := "uv run python"
 CACHE := "./hf"
+RESULTS := "results"
+RUN_LOGS := join(RESULTS, "runs")
 TSAE := "./ckpt/ae.pt"
 GS_REPO := "google/gemma-scope-2b-pt-res"
 GS_FILE := "layer_12/width_16k/average_l0_22/params.npz"
@@ -12,8 +14,22 @@ GS := join(CACHE, GS_REPO, GS_FILE)
 DEVICE := env_var_or_default("DEVICE", "auto")
 C_STEPS := env_var_or_default("C_STEPS", "50000")
 
+# Experiment C
+C_SRC := "../temporal-saes"
+C_ENTRY := "../temporal-saes/dictionary_learning"
+C_OUT := "../checkpoints"
+
+C_MODEL := "EleutherAI/pythia-160m"
+C_LAYER := "8"
+C_K := "20"
+C_EXPANSION := "32"
+C_BATCH := "512"
+C_VALIDATE := "1000000"
+C_LOG := join(RESULTS, "experiment-c.tsv")
+C_RUN_LOGS := join(RUN_LOGS, "experiment-c")
+
 # Cloud Compute
-REMOTE := "ubuntu@149.165.155.167"
+REMOTE := "exouser@149.165.155.167"
 REMOTE_DIR := "~/tsae-critique"
 
 default:
@@ -48,6 +64,7 @@ pull-logs:
     rsync -az --info=progress2 \
         --include='*/' \
         --include='*.log' \
+        --include='*.tsv' \
         --exclude='*' \
         {{REMOTE}}:{{REMOTE_DIR}}/code/results/ \
         results/remote/
@@ -103,24 +120,133 @@ collect-b:
 
 # Experiment C training. Invoke once per seed, e.g. `just train-c 0`.
 # The trainer's post-training loader expects this save path relative to its cwd.
-train-c seed="0":
+# Experiment C: fan-out across arms and paired seeds.
+#
+# Examples:
+#   just train-c
+#   just train-c "T M1"
+#   just train-c "T M1" 0 2
+#   just train-c "Tp" 0 1
+#
+# Arguments:
+#   arms, pod_id, n_pods
+
+train-c arms="T M2 Tp M1" pod_id="0" n_pods="1":
     #!/usr/bin/env bash
-    set -o pipefail
-    mkdir -p ../checkpoints results
-    cd ../temporal-saes/dictionary_learning
-    uv run --project .. python dictionary_learning/train_baseline.py \
-        --device {{DEVICE}} \
-        --model EleutherAI/pythia-160m \
-        --layer 8 \
-        --dict-size 16384 \
-        --k 20 \
-        --n-ctxs 100 \
-        --ctx-len 128 \
-        --seed {{seed}} \
-        --max-steps {{C_STEPS}} \
-        --run-name exp-c-seed-{{seed}} \
-        --disable-wandb \
-        --save-path ../../checkpoints 2>&1 | tee ../../code/results/test-c-seed-{{seed}}.log
+    set -uo pipefail
+
+    ROOT="$PWD"
+    OUT="$ROOT/{{C_OUT}}"
+    LOG="$ROOT/{{C_LOG}}"
+    RUN_LOGS="$ROOT/{{C_RUN_LOGS}}"
+
+    mkdir -p "$OUT" "$(dirname "$LOG")" "$RUN_LOGS"
+
+    cd "{{C_ENTRY}}" || exit 1
+
+    STEPS="{{C_STEPS}}"
+    SEEDS="0 1 2"
+
+    ENTRY="{{C_ENTRY}}"
+    POD_ID="{{pod_id}}"
+    N_PODS="{{n_pods}}"
+    ARMS="{{arms}}"
+
+    mkdir -p "$OUT" "$(dirname "$LOG")"
+
+    cd "$ENTRY" || exit 1
+
+    if [ ! -f "$LOG" ]; then
+        printf 'run\tarm\tseed\tsteps\twall_s\tstatus\tfinished_at\n' > "$LOG"
+    fi
+
+    idx=0
+    ran=0
+    skipped=0
+    failed=0
+
+    for seed in $SEEDS; do
+        for arm in $ARMS; do
+            if [ $((idx % N_PODS)) -ne "$POD_ID" ]; then
+                idx=$((idx+1))
+                continue
+            fi
+
+            idx=$((idx+1))
+            name="${arm}_seed${seed}"
+            ckpt="$OUT/$name/trainer_0/ae.pt"
+
+            if [ -f "$ckpt" ]; then
+                echo "[skip] $name"
+                skipped=$((skipped+1))
+                continue
+            fi
+
+            case "$arm" in
+                T)
+                    script="train_temporal.py"
+                    arm_args=(--temporal r --contrastive --temp_alpha 0.1)
+                    ;;
+                M2)
+                    script="train_temporal.py"
+                    arm_args=(--temporal r --temp_alpha 0.1)
+                    ;;
+                Tp)
+                    script="train_temporal.py"
+                    arm_args=(--temporal p --contrastive --temp_alpha 0.1)
+                    ;;
+                M1)
+                    script="train_baseline.py"
+                    arm_args=()
+                    ;;
+                *)
+                    echo "[error] Unknown arm: $arm"
+                    exit 1
+                    ;;
+            esac
+
+            echo "[run ] $name"
+            START=$SECONDS
+
+            uv run --project .. python "$script" \
+                "${arm_args[@]}" \
+                --model "{{C_MODEL}}" \
+                --layer {{C_LAYER}} \
+                --k {{C_K}} \
+                --expansion-factor {{C_EXPANSION}} \
+                --batch-size {{C_BATCH}} \
+                --max-steps "$STEPS" \
+                --validate-every-n-steps {{C_VALIDATE}} \
+                --disable-wandb \
+                --seed "$seed" \
+                --save-path "$OUT" \
+                --run-name "$name" \
+                > "$RUN_LOGS/${name}.log" 2>&1
+
+            rc=$?
+            WALL=$((SECONDS - START))
+
+            if [ "$rc" -eq 0 ] && [ -f "$ckpt" ]; then
+                st=ok
+                ran=$((ran+1))
+            else
+                st="FAIL(rc=$rc)"
+                failed=$((failed+1))
+                tail -5 "$RUN_LOGS/${name}.log"
+            fi
+
+            printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+                "$name" "$arm" "$seed" "$STEPS" "$WALL" "$st" \
+                "$(date -Iseconds)" >> "$LOG"
+
+            echo "       $st ${WALL}s"
+        done
+    done
+
+    echo "$ran ran, $skipped skipped, $failed failed"
+    echo "Log: $LOG"
+
+    [ "$failed" -eq 0 ]
 
 # Activation reuse
 ensure-acts-a:
