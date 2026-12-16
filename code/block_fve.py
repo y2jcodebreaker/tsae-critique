@@ -45,8 +45,20 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--acts", type=Path, required=True)
     ap.add_argument("--tsae", type=Path, required=True)
-    ap.add_argument("--gemmascope", type=Path, required=True)
+    ref = ap.add_mutually_exclusive_group(required=True)
+    ref.add_argument("--gemmascope", type=Path,
+                     help="Gemma Scope .npz: JumpReLU, no pre-decoder bias")
+    ref.add_argument("--baseline", type=Path,
+                     help="matched M1 .pt state dict: same forward as --tsae")
     ap.add_argument("--boot", type=int, default=1000)
+    ap.add_argument("--gap-threshold", type=float, default=0.10,
+                    help="pre-registered minimum gap difference. 0.10 is A2's "
+                         "criterion; Experiment C2's is 0.08 "
+                         "(expC-preregistration.md, G5 row and the 'at least "
+                         "half of A2's 0.161' derivation)")
+    ap.add_argument("--fve-ref", type=float, default=0.772,
+                    help="expected full-dictionary FVE for gate G1 "
+                         "(0.772 = Exp A on Gemma; Pythia differs)")
     args = ap.parse_args()
 
     blob = torch.load(args.acts, map_location="cpu", weights_only=True)
@@ -57,8 +69,21 @@ def main() -> None:
     sd = torch.load(args.tsae, map_location="cpu", weights_only=True)
     sd = {k: (v.float() if v.is_floating_point() else v) for k, v in sd.items()}
     n_hi = int(sd["group_sizes"][0])
-    gs_raw = np.load(args.gemmascope)
-    gs = {k: torch.tensor(gs_raw[k]).float() for k in gs_raw.files}
+
+    # The reference is either Gemma Scope (JumpReLU, encodes x directly) or a
+    # matched M1 checkpoint from the same codebase as --tsae, which must use the
+    # identical forward including the pre-decoder-bias subtraction. Routing M1
+    # through the Gemma Scope branch would silently omit that term.
+    if args.baseline is not None:
+        gs = torch.load(args.baseline, map_location="cpu", weights_only=True)
+        gs = {k: (v.float() if v.is_floating_point() else v)
+              for k, v in gs.items()}
+        ref_label, ref_is_sae = "m1_full", True
+    else:
+        gs_raw = np.load(args.gemmascope)
+        gs = {k: torch.tensor(gs_raw[k]).float() for k in gs_raw.files}
+        ref_label, ref_is_sae = "gemmascope_full", False
+    logger.info("reference: %s", ref_label)
 
     per_seq: dict[str, list[float]] = {}
     exact_err, nesting_ok = [], []
@@ -71,7 +96,10 @@ def main() -> None:
             # the nested prefix: the high group alone is trained to rebuild x
             rec_high = f[:, :n_hi] @ sd["W_dec"][:n_hi] + sd["b_dec"]
             rec_full = f @ sd["W_dec"] + sd["b_dec"]
-            pre_gs = x @ gs["W_enc"] + gs["b_enc"]
+            if ref_is_sae:
+                pre_gs = torch.relu((x - gs["b_dec"]) @ gs["W_enc"] + gs["b_enc"])
+            else:
+                pre_gs = x @ gs["W_enc"] + gs["b_enc"]
             f_gs = pre_gs * (pre_gs > gs["threshold"])
             rec_gs = f_gs @ gs["W_dec"] + gs["b_dec"]
 
@@ -80,7 +108,7 @@ def main() -> None:
         nesting_ok.append(fve(x, rec_high) < fve(x, rec_full))
 
         for name, rec in (("tsae_high", rec_high), ("tsae_full", rec_full),
-                          ("gemmascope_full", rec_gs)):
+                          (ref_label, rec_gs)):
             rs, rf = split_slow_fast(rec)
             per_seq.setdefault(f"{name}|total", []).append(fve(x, rec))
             per_seq.setdefault(f"{name}|slow", []).append(fve(xs, rs))
@@ -99,9 +127,9 @@ def main() -> None:
 
     logger.info("\n=== GATES ===")
     full_mean = float(np.mean(per_seq["tsae_full|total"]))
-    logger.info("G1 totals reproduce : T-SAE full FVE %.3f (Exp A measured 0.772)"
-                " -> %s", full_mean,
-                "PASS" if abs(full_mean - 0.772) < 0.02 else "FAIL")
+    logger.info("G1 totals reproduce : T-SAE full FVE %.3f (expected %.3f)"
+                " -> %s", full_mean, args.fve_ref,
+                "PASS" if abs(full_mean - args.fve_ref) < 0.02 else "FAIL")
     logger.info("G2 decomposition    : max rel error %.2e -> %s", max(exact_err),
                 "PASS" if max(exact_err) < 1e-4 else "FAIL")
     logger.info("G3 nesting sanity   : high < full on %d/%d sequences -> %s",
@@ -110,13 +138,13 @@ def main() -> None:
     logger.info("\n=== FVE by frequency band (mean [95%% bootstrap over docs]) ===")
     logger.info("%-17s %21s %21s %21s", "reconstruction", "total", "slow band",
                 "fast band")
-    for name in ["gemmascope_full", "tsae_full", "tsae_high"]:
+    for name in [ref_label, "tsae_full", "tsae_high"]:
         logger.info("%-17s %21s %21s %21s", name, ci(f"{name}|total"),
                     ci(f"{name}|slow"), ci(f"{name}|fast"))
 
     logger.info("\n=== slow-minus-fast gap (the quantity under test) ===")
     gaps = {}
-    for name in ["gemmascope_full", "tsae_full", "tsae_high"]:
+    for name in [ref_label, "tsae_full", "tsae_high"]:
         g = np.array(per_seq[f"{name}|slow"]) - np.array(per_seq[f"{name}|fast"])
         gaps[name] = g
         boot = np.array([rng.choice(g, g.size, replace=True).mean()
@@ -124,15 +152,16 @@ def main() -> None:
         lo, hi = np.percentile(boot, [2.5, 97.5])
         logger.info("%-17s %+.3f [%+.3f,%+.3f]", name, g.mean(), lo, hi)
 
-    diff = gaps["tsae_high"] - gaps["gemmascope_full"]
+    diff = gaps["tsae_high"] - gaps[ref_label]
     boot = np.array([rng.choice(diff, diff.size, replace=True).mean()
                      for _ in range(args.boot)])
     lo, hi = np.percentile(boot, [2.5, 97.5])
     logger.info("\nhigh-block gap minus baseline gap: %+.3f [%+.3f,%+.3f]",
                 diff.mean(), lo, hi)
-    logger.info("pre-registered criterion: supported only if this exceeds +0.10 "
-                "with the interval excluding it -> %s",
-                "SUPPORTED" if lo > 0.10 else "NOT SUPPORTED")
+    logger.info("pre-registered criterion: supported only if this exceeds "
+                "%+.2f with the interval excluding it -> %s",
+                args.gap_threshold,
+                "SUPPORTED" if lo > args.gap_threshold else "NOT SUPPORTED")
 
 
 if __name__ == "__main__":

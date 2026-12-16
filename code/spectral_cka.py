@@ -88,8 +88,15 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--acts", type=Path, required=True)
     ap.add_argument("--tsae", type=Path, required=True)
-    ap.add_argument("--gemmascope", type=Path, required=True)
+    ref = ap.add_mutually_exclusive_group(required=True)
+    ref.add_argument("--gemmascope", type=Path,
+                     help="Gemma Scope .npz: JumpReLU, encodes x directly")
+    ref.add_argument("--baseline", type=Path,
+                     help="matched M1 .pt state dict: same forward as --tsae")
     ap.add_argument("--boot", type=int, default=1000)
+    ap.add_argument("--fve-ref", type=float, default=0.75,
+                    help="expected T-SAE FVE for gate G3 "
+                         "(0.75 = the paper's Gemma figure; Pythia differs)")
     args = ap.parse_args()
 
     blob = torch.load(args.acts, map_location="cpu", weights_only=True)
@@ -101,9 +108,20 @@ def main() -> None:
     sd = {k: (v.float() if v.is_floating_point() else v) for k, v in sd.items()}
     n_hi = int(sd["group_sizes"][0])
 
-    gs_raw = np.load(args.gemmascope)
-    gs = {k: torch.tensor(gs_raw[k]).float() for k in gs_raw.files}
-    logger.info("gemma scope keys %s", {k: tuple(v.shape) for k, v in gs.items()})
+    # A matched M1 checkpoint comes from the same codebase as --tsae and must
+    # use tsae_encode, not jumprelu_encode: the latter omits the pre-decoder
+    # bias subtraction and would understate the baseline without erroring.
+    if args.baseline is not None:
+        gs = torch.load(args.baseline, map_location="cpu", weights_only=True)
+        gs = {k: (v.float() if v.is_floating_point() else v)
+              for k, v in gs.items()}
+        ref_label, ref_encode = "m1", tsae_encode
+    else:
+        gs_raw = np.load(args.gemmascope)
+        gs = {k: torch.tensor(gs_raw[k]).float() for k in gs_raw.files}
+        ref_label, ref_encode = "gemmascope", jumprelu_encode
+    logger.info("reference %s, keys %s", ref_label,
+                {k: tuple(v.shape) for k, v in gs.items()})
 
     recon_err, energy_ratio, cuts, fves = [], [], [], []
     rows: dict[str, list[float]] = {}
@@ -117,14 +135,14 @@ def main() -> None:
 
         f_t = tsae_encode(sd, x)
         fves.append(fve(x, tsae_reconstruct(sd, f_t)))
-        f_gs = jumprelu_encode(gs, x)
+        f_gs = ref_encode(gs, x)
 
         reps = {
             "raw": x,
             "tsae_high": f_t[:, :n_hi],
             "tsae_low": f_t[:, n_hi:],
             "tsae_full": f_t,
-            "gemmascope": f_gs,
+            ref_label: f_gs,
         }
         for name, r in reps.items():
             rows.setdefault(f"{name}|slow", []).append(linear_cka(r, slow))
@@ -140,8 +158,9 @@ def main() -> None:
                 "(cut freq median %d of %d)", float(np.median(energy_ratio)),
                 int(np.median(cuts)), t_len // 2 + 1)
     g3 = float(np.mean(fves))
-    logger.info("G3 encoder sanity : T-SAE FVE %.3f (paper reports 0.75) -> %s",
-                g3, "PASS" if abs(g3 - 0.75) <= 0.05 else "FAIL")
+    logger.info("G3 encoder sanity : T-SAE FVE %.3f (expected %.3f) -> %s",
+                g3, args.fve_ref,
+                "PASS" if abs(g3 - args.fve_ref) <= 0.05 else "FAIL")
     g1s, g1f = float(np.mean(rows["raw|slow"])), float(np.mean(rows["raw|fast"]))
     logger.info("G1 sanity         : CKA(raw,slow)=%.3f CKA(raw,fast)=%.3f -> %s",
                 g1s, g1f, "PASS" if min(g1s, g1f) > 0.8 else "FAIL")
@@ -152,7 +171,7 @@ def main() -> None:
 
     logger.info("\n=== CKA (mean [95%% bootstrap over sequences]) ===")
     logger.info("%-14s %22s %22s", "representation", "slow", "fast")
-    for name in ["raw", "gemmascope", "tsae_full", "tsae_low", "tsae_high"]:
+    for name in ["raw", ref_label, "tsae_full", "tsae_low", "tsae_high"]:
         cells = []
         for part in ["slow", "fast"]:
             v = np.array(rows[f"{name}|{part}"])
