@@ -1,0 +1,48 @@
+warning: `VIRTUAL_ENV=/mnt/d/USC/CS567/tsae-critique/temporal-saes/.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/dictionary_learning/train_temporal.py:162: NNsightDeprecationWarning: LanguageModel is deprecated; use TransformersModel(repo_id, task='text-generation') instead.
+  model = LanguageModel(
+Traceback (most recent call last):
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/dictionary_learning/train_temporal.py", line 162, in <module>
+    model = LanguageModel(
+            ^^^^^^^^^^^^^^
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/nnsight/modeling/language.py", line 46, in __init__
+    super().__init__(*args, **kwargs)
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/nnsight/modeling/transformers.py", line 298, in __init__
+    super().__init__(repo_id, *args, **kwargs)
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/nnsight/modeling/huggingface.py", line 120, in __init__
+    super().__init__(repo_id, *args, **kwargs)
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/nnsight/modeling/mixins/meta.py", line 171, in __init__
+    with MetaDevice():
+         ^^^^^^^^^^^^
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/nnsight/modeling/mixins/meta.py", line 77, in __enter__
+    import torch._dynamo  # noqa: F401
+    ^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/_dynamo/__init__.py", line 13, in <module>
+    from . import (
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/_dynamo/aot_compile.py", line 22, in <module>
+    from torch._dynamo.convert_frame import GraphRuntimeEnv
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/_dynamo/convert_frame.py", line 63, in <module>
+    from torch._dynamo.symbolic_convert import TensorifyState
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/_dynamo/symbolic_convert.py", line 55, in <module>
+    from torch._dynamo.exc import (
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/_dynamo/exc.py", line 72, in <module>
+    from .utils import counters, format_source_range
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/_dynamo/utils.py", line 70, in <module>
+    import torch.fx.experimental.symbolic_shapes
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/fx/experimental/symbolic_shapes.py", line 3, in <module>
+    import sympy
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/sympy/__init__.py", line 157, in <module>
+    from .concrete import product, Product, summation, Sum
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/sympy/concrete/__init__.py", line 1, in <module>
+    from .products import product, Product
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/sympy/concrete/products.py", line 4, in <module>
+    from .summations import Sum, summation, _dummy_with_inherited_properties_concrete
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/sympy/concrete/summations.py", line 7, in <module>
+    from .gosper import gosper_sum
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 995, in exec_module
+  File "<frozen importlib._bootstrap_external>", line 1091, in get_code
+  File "<frozen importlib._bootstrap_external>", line 1190, in get_data
+KeyboardInterrupt

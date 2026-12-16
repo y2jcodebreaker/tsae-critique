@@ -12,21 +12,19 @@ GS_REPO := "google/gemma-scope-2b-pt-res"
 GS_FILE := "layer_12/width_16k/average_l0_22/params.npz"
 GS := join(CACHE, GS_REPO, GS_FILE)
 DEVICE := env_var_or_default("DEVICE", "auto")
-C_STEPS := env_var_or_default("C_STEPS", "50000")
 
 # Experiment C
-C_SRC := "../temporal-saes"
 C_ENTRY := "../temporal-saes/dictionary_learning"
-C_OUT := "../checkpoints"
+C_OUT := env_var_or_default("C_OUT", "../checkpoints")
+C_LOG := env_var_or_default("C_LOG", "results/experiment-c.tsv")
+C_RUN_LOGS := env_var_or_default("C_RUN_LOGS", "results/runs/experiment-c")
 
 C_MODEL := "EleutherAI/pythia-160m"
+C_DEVICE := env_var_or_default("C_DEVICE", "cuda:0")
+C_DICT_SIZE := "16384"
 C_LAYER := "8"
 C_K := "20"
-C_EXPANSION := "32"
-C_BATCH := "512"
-C_VALIDATE := "1000000"
-C_LOG := join(RESULTS, "experiment-c.tsv")
-C_RUN_LOGS := join(RUN_LOGS, "experiment-c")
+C_STEPS := env_var_or_default("C_STEPS", "40000")
 
 # Cloud Compute
 REMOTE := "exouser@149.165.155.167"
@@ -57,6 +55,7 @@ deploy:
         --exclude='__pycache__/' \
         --exclude='.git' \
         --exclude='.env' \
+        --exclude='code/results/remote/' \
         ../ {{REMOTE}}:{{REMOTE_DIR}}/
 
 pull-logs:
@@ -118,8 +117,6 @@ collect-b:
         --cache-dir {{CACHE}} \
         --out data/acts_b_320x25.pt
 
-# Experiment C training. Invoke once per seed, e.g. `just train-c 0`.
-# The trainer's post-training loader expects this save path relative to its cwd.
 # Experiment C: fan-out across arms and paired seeds.
 #
 # Examples:
@@ -128,31 +125,32 @@ collect-b:
 #   just train-c "T M1" 0 2
 #   just train-c "Tp" 0 1
 #
-# Arguments:
-#   arms, pod_id, n_pods
+# Arguments: arms, pod_id, n_pods, seeds
 
-train-c arms="T M2 Tp M1" pod_id="0" n_pods="1":
+train-c arms="T M2 Tp M1" pod_id="0" n_pods="1" seeds="0 1 2":
     #!/usr/bin/env bash
     set -uo pipefail
 
     ROOT="$PWD"
+    ENTRY="$ROOT/{{C_ENTRY}}"
     OUT="$ROOT/{{C_OUT}}"
     LOG="$ROOT/{{C_LOG}}"
     RUN_LOGS="$ROOT/{{C_RUN_LOGS}}"
 
-    mkdir -p "$OUT" "$(dirname "$LOG")" "$RUN_LOGS"
-
-    cd "{{C_ENTRY}}" || exit 1
-
-    STEPS="{{C_STEPS}}"
-    SEEDS="0 1 2"
-
-    ENTRY="{{C_ENTRY}}"
     POD_ID="{{pod_id}}"
     N_PODS="{{n_pods}}"
     ARMS="{{arms}}"
+    SEEDS="{{seeds}}"
+    STEPS="{{C_STEPS}}"
 
-    mkdir -p "$OUT" "$(dirname "$LOG")"
+    if ! [[ "$N_PODS" =~ ^[1-9][0-9]*$ ]] ||
+       ! [[ "$POD_ID" =~ ^[0-9]+$ ]] ||
+       [ "$POD_ID" -ge "$N_PODS" ]; then
+        echo "Invalid pod configuration: $POD_ID/$N_PODS"
+        exit 1
+    fi
+
+    mkdir -p "$OUT" "$(dirname "$LOG")" "$RUN_LOGS"
 
     cd "$ENTRY" || exit 1
 
@@ -173,30 +171,27 @@ train-c arms="T M2 Tp M1" pod_id="0" n_pods="1":
             fi
 
             idx=$((idx+1))
+
             name="${arm}_seed${seed}"
             ckpt="$OUT/$name/trainer_0/ae.pt"
-
-            if [ -f "$ckpt" ]; then
-                echo "[skip] $name"
-                skipped=$((skipped+1))
-                continue
-            fi
+            eval="$OUT/$name/eval_results.json"
+            logfile="$RUN_LOGS/$name.log"
 
             case "$arm" in
                 T)
-                    script="train_temporal.py"
+                    script="dictionary_learning/train_temporal.py"
                     arm_args=(--temporal r --contrastive --temp_alpha 0.1)
                     ;;
                 M2)
-                    script="train_temporal.py"
+                    script="dictionary_learning/train_temporal.py"
                     arm_args=(--temporal r --temp_alpha 0.1)
                     ;;
                 Tp)
-                    script="train_temporal.py"
+                    script="dictionary_learning/train_temporal.py"
                     arm_args=(--temporal p --contrastive --temp_alpha 0.1)
                     ;;
                 M1)
-                    script="train_baseline.py"
+                    script="dictionary_learning/train_baseline.py"
                     arm_args=()
                     ;;
                 *)
@@ -205,34 +200,44 @@ train-c arms="T M2 Tp M1" pod_id="0" n_pods="1":
                     ;;
             esac
 
+            # Baseline evaluation is part of completion.
+            if [ -f "$ckpt" ] &&
+               { [ "$arm" != "M1" ] || [ -f "$eval" ]; }; then
+                echo "[skip] $name"
+                skipped=$((skipped+1))
+                continue
+            fi
+
             echo "[run ] $name"
             START=$SECONDS
 
-            uv run --project .. python "$script" \
+            uv run --project . python "$script" \
                 "${arm_args[@]}" \
+                --device "{{C_DEVICE}}" \
                 --model "{{C_MODEL}}" \
                 --layer {{C_LAYER}} \
+                --dict-size {{C_DICT_SIZE}} \
                 --k {{C_K}} \
-                --expansion-factor {{C_EXPANSION}} \
-                --batch-size {{C_BATCH}} \
                 --max-steps "$STEPS" \
-                --validate-every-n-steps {{C_VALIDATE}} \
                 --disable-wandb \
                 --seed "$seed" \
                 --save-path "$OUT" \
                 --run-name "$name" \
-                > "$RUN_LOGS/${name}.log" 2>&1
+                > "$logfile" 2>&1
 
             rc=$?
             WALL=$((SECONDS - START))
 
-            if [ "$rc" -eq 0 ] && [ -f "$ckpt" ]; then
+            if [ "$rc" -eq 0 ] &&
+               [ -f "$ckpt" ] &&
+               { [ "$arm" != "M1" ] || [ -f "$eval" ]; }; then
                 st=ok
                 ran=$((ran+1))
             else
                 st="FAIL(rc=$rc)"
                 failed=$((failed+1))
-                tail -5 "$RUN_LOGS/${name}.log"
+                echo "       ^ failed; last lines:"
+                tail -5 "$logfile" | sed 's/^/         /'
             fi
 
             printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
@@ -243,6 +248,8 @@ train-c arms="T M2 Tp M1" pod_id="0" n_pods="1":
         done
     done
 
+    echo
+    echo "pod $POD_ID/$N_PODS, arms [$ARMS], seeds [$SEEDS]"
     echo "$ran ran, $skipped skipped, $failed failed"
     echo "Log: $LOG"
 

@@ -1,0 +1,256 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+  0%|          | 0/1100 [00:00<?, ?it/s]GPU allocated=0.83 GiB reserved=0.83 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+
+Loading weights:   0%|          | 0/148 [00:00<?, ?it/s][ALoading weights: 100%|██████████| 148/148 [00:00<00:00, 2467.37it/s]
+  0%|          | 1/1100 [00:11<3:26:24, 11.27s/it]  0%|          | 2/1100 [00:11<1:26:19,  4.72s/it]  0%|          | 3/1100 [00:11<47:56,  2.62s/it]    0%|          | 4/1100 [00:11<29:55,  1.64s/it]  0%|          | 5/1100 [00:11<19:58,  1.09s/it]  1%|          | 6/1100 [00:11<13:58,  1.30it/s]  1%|          | 7/1100 [00:12<10:10,  1.79it/s]  1%|          | 8/1100 [00:12<07:40,  2.37it/s]  1%|          | 9/1100 [00:12<06:00,  3.02it/s]  1%|          | 10/1100 [00:12<04:53,  3.72it/s]  1%|          | 11/1100 [00:12<04:06,  4.42it/s]  1%|          | 12/1100 [00:12<03:34,  5.07it/s]  1%|          | 13/1100 [00:12<03:12,  5.66it/s]  1%|▏         | 14/1100 [00:12<02:56,  6.15it/s]  1%|▏         | 15/1100 [00:13<02:45,  6.55it/s]  1%|▏         | 16/1100 [00:13<02:38,  6.85it/s]  1%|▏         | 16/1100 [00:14<16:01,  1.13it/s]
+attention_mask: torch.Size([8, 3146]) torch.int64
+hidden_states: torch.Size([8, 3146, 768])
+GPU allocated=1.20 GiB reserved=2.63 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 718]) torch.int64
+hidden_states: torch.Size([8, 718, 768])
+GPU allocated=1.17 GiB reserved=2.63 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 4330]) torch.int64
+hidden_states: torch.Size([8, 4330, 768])
+GPU allocated=1.23 GiB reserved=3.91 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 2153]) torch.int64
+hidden_states: torch.Size([8, 2153, 768])
+GPU allocated=1.21 GiB reserved=3.91 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 13000]) torch.int64
+hidden_states: torch.Size([8, 13000, 768])
+GPU allocated=1.42 GiB reserved=13.33 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 3598]) torch.int64
+hidden_states: torch.Size([8, 3598, 768])
+GPU allocated=1.30 GiB reserved=13.33 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 2030]) torch.int64
+hidden_states: torch.Size([8, 2030, 768])
+GPU allocated=1.21 GiB reserved=13.33 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 1034]) torch.int64
+hidden_states: torch.Size([8, 1034, 768])
+GPU allocated=1.18 GiB reserved=13.33 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 18998]) torch.int64
+hidden_states: torch.Size([8, 18998, 768])
+GPU allocated=1.50 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 1257]) torch.int64
+hidden_states: torch.Size([8, 1257, 768])
+GPU allocated=1.24 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 2342]) torch.int64
+hidden_states: torch.Size([8, 2342, 768])
+GPU allocated=1.21 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 1130]) torch.int64
+hidden_states: torch.Size([8, 1130, 768])
+GPU allocated=1.18 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 13439]) torch.int64
+hidden_states: torch.Size([8, 13439, 768])
+GPU allocated=1.39 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 5362]) torch.int64
+hidden_states: torch.Size([8, 5362, 768])
+GPU allocated=1.28 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 11801]) torch.int64
+hidden_states: torch.Size([8, 11801, 768])
+GPU allocated=1.38 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 5743]) torch.int64
+hidden_states: torch.Size([8, 5743, 768])
+GPU allocated=1.32 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 1151]) torch.int64
+hidden_states: torch.Size([8, 1151, 768])
+GPU allocated=1.21 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 1465]) torch.int64
+hidden_states: torch.Size([8, 1465, 768])
+GPU allocated=1.19 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 5185]) torch.int64
+hidden_states: torch.Size([8, 5185, 768])
+GPU allocated=1.28 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 6058]) torch.int64
+hidden_states: torch.Size([8, 6058, 768])
+GPU allocated=1.30 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 874]) torch.int64
+hidden_states: torch.Size([8, 874, 768])
+GPU allocated=1.19 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 2711]) torch.int64
+hidden_states: torch.Size([8, 2711, 768])
+GPU allocated=1.21 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 7298]) torch.int64
+hidden_states: torch.Size([8, 7298, 768])
+GPU allocated=1.30 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 1554]) torch.int64
+hidden_states: torch.Size([8, 1554, 768])
+GPU allocated=1.20 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 11452]) torch.int64
+hidden_states: torch.Size([8, 11452, 768])
+GPU allocated=1.39 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 7210]) torch.int64
+hidden_states: torch.Size([8, 7210, 768])
+GPU allocated=1.33 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 1481]) torch.int64
+hidden_states: torch.Size([8, 1481, 768])
+GPU allocated=1.20 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 1502]) torch.int64
+hidden_states: torch.Size([8, 1502, 768])
+GPU allocated=1.18 GiB reserved=26.77 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 1186]) torch.int64
+hidden_states: torch.Size([8, 1186, 768])
+GPU allocated=1.39 GiB reserved=1.95 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+attention_mask: torch.Size([8, 1461]) torch.int64
+hidden_states: torch.Size([8, 1461, 768])
+GPU allocated=1.43 GiB reserved=2.09 GiB
+refresh_batch_size=8 ctx_len=256 max_input_tokens=2048
+input_ids: (8, 256)
+attention_mask: (8, 256)
+Traceback (most recent call last):
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/dictionary_learning/train_temporal.py", line 259, in <module>
+    trainSAE(
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/dictionary_learning/training.py", line 213, in trainSAE
+    for step, act in enumerate(tqdm(data, total=steps)):
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/tqdm/std.py", line 1186, in __iter__
+    for obj in iterable:
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/dictionary_learning/buffer.py", line 276, in __next__
+    self.refresh()
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/dictionary_learning/buffer.py", line 365, in refresh
+    with self.model.trace(
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/nnsight/intervention/tracer.py", line 107, in __exit__
+    return super().__exit__(exc_type, exc_value, exc_traceback)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/nnsight/tracing/tracer.py", line 616, in __exit__
+    raise exception.with_traceback(
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/transformers/utils/generic.py", line 943, in wrapper
+    output = func(self, *args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/transformers/models/gpt_neox/modeling_gpt_neox.py", line 433, in forward
+    outputs: BaseModelOutputWithPast = self.gpt_neox(
+                                       ^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/transformers/utils/generic.py", line 1081, in wrapper
+    output = func(self, *args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/transformers/utils/output_capturing.py", line 361, in wrapper
+    outputs = func(self, *args, **kwargs)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/transformers/models/gpt_neox/modeling_gpt_neox.py", line 347, in forward
+    hidden_states = layer(
+                    ^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/transformers/modeling_layers.py", line 121, in forward_with_checkpointing
+    return forward(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/transformers/models/gpt_neox/modeling_gpt_neox.py", line 249, in forward
+    attn_output, _ = self.attention(
+                     ^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/transformers/models/gpt_neox/modeling_gpt_neox.py", line 210, in forward
+    attn_output, attn_weights = attention_interface(
+                                ^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/transformers/integrations/sdpa_attention.py", line 193, in sdpa_attention_forward
+    attn_output = torch.nn.functional.scaled_dot_product_attention(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 27.29 GiB. GPU 0 has a total capacity of 39.49 GiB of which 18.79 GiB is free. Including non-PyTorch memory, this process has 20.69 GiB memory in use. Of the allocated memory 19.00 GiB is allocated by PyTorch, and 1.18 GiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
