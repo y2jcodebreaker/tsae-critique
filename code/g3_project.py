@@ -9,9 +9,10 @@ Usage:  python -I code/g3_project.py <wall_1100> <wall_1500> [$/hr] [pods]
   $/hr  price of the card actually rented (default 2.09, RunPod A100 PCIe 80GB)
   pods  how many you can run in parallel (default 2, the A100 PCIe cap)
 """
+
 import sys
 
-N1, N2 = 1100, 1500   # must exceed the hardcoded warmup_steps=1000
+N1, N2 = 1100, 1500  # must exceed the hardcoded warmup_steps=1000
 STEPS = 40_000
 DESIGNS = {
     "full: T, M2, Tp, M1 x 5 seeds": 20,
@@ -19,9 +20,9 @@ DESIGNS = {
     "drop M2: T, Tp, M1 x 3 seeds": 9,
     "primary only: T, M1 x 5 seeds": 10,
 }
-PRICE_DEFAULT = 2.09   # RunPod A100 PCIe 80GB, observed 14 Dec 2026
-PODS_DEFAULT = 2       # that card showed "2 max"
-DEADLINE_H = 60.0      # wall-clock hours left before the report is due
+PRICE_DEFAULT = 2.09  # RunPod A100 PCIe 80GB, observed 14 Dec 2026
+PODS_DEFAULT = 2  # that card showed "2 max"
+DEADLINE_H = 60.0  # wall-clock hours left before the report is due
 
 
 def main() -> int:
@@ -43,20 +44,29 @@ def main() -> int:
     print(f"  fixed startup : {startup:.1f} s")
     print(f"  one 40k run   : {run_h:.2f} GPU-hours")
     if startup < 0:
-        print("  WARNING: negative startup -> timings are noisy; treat as a lower bound")
+        print(
+            "  WARNING: negative startup -> timings are noisy; treat as a lower bound"
+        )
     print()
-    print(f"  at ${price:.2f}/hr on {pods} pod(s), {DEADLINE_H:.0f}h until the deadline:\n")
+    print(
+        f"  at ${price:.2f}/hr on {pods} pod(s), {DEADLINE_H:.0f}h until the deadline:\n"
+    )
     print("  design                            runs   GPU-h    cost    wall    fits?")
     for name, runs in DESIGNS.items():
         gh = runs * run_h
         wall = gh / pods
         fits = "yes" if wall <= DEADLINE_H else "NO - too slow"
-        print(f"  {name:32s} {runs:4d}  {gh:6.1f}  ${gh*price:7.2f}  {wall:5.1f}h  {fits}")
+        print(
+            f"  {name:32s} {runs:4d}  {gh:6.1f}  ${gh*price:7.2f}  {wall:5.1f}h  {fits}"
+        )
     print()
     print(f"  pre-registration assumed 1.50 GPU-h/run. Measured: {run_h:.2f}.")
     ratio = run_h / 1.5
-    verdict = ("UNDER budget - the original design stands" if ratio <= 1.1 else
-               "OVER budget - fall back to 3 seeds across all arms, as pre-registered")
+    verdict = (
+        "UNDER budget - the original design stands"
+        if ratio <= 1.1
+        else "OVER budget - fall back to 3 seeds across all arms, as pre-registered"
+    )
     print(f"  ratio {ratio:.2f}x -> {verdict}")
     return 0
 

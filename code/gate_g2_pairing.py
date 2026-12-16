@@ -12,6 +12,7 @@ patched entrypoints use, with the seed the patch now forwards, and checks:
 Usage:  python -I code/gate_g2_pairing.py /path/to/temporal-saes
 Exit 0 = gate passes.
 """
+
 import hashlib
 import sys
 import types
@@ -20,10 +21,17 @@ import torch as t
 
 ACT_DIM, DICT_SIZE, K = 64, 256, 20
 COMMON = dict(
-    steps=40_000, activation_dim=ACT_DIM, dict_size=DICT_SIZE, k=K,
-    layer=8, lm_name="EleutherAI/pythia-160m",
-    group_fractions=[0.2, 0.8], group_weights=[0.2, 0.8],
-    lr=3e-4, warmup_steps=1000, device="cpu",
+    steps=40_000,
+    activation_dim=ACT_DIM,
+    dict_size=DICT_SIZE,
+    k=K,
+    layer=8,
+    lm_name="EleutherAI/pythia-160m",
+    group_fractions=[0.2, 0.8],
+    group_weights=[0.2, 0.8],
+    lr=3e-4,
+    warmup_steps=1000,
+    device="cpu",
 )
 
 
@@ -66,11 +74,17 @@ def main() -> int:
     def arm(name: str, seed: int):
         """Build an arm exactly as the patched trainer_cfg would."""
         if name == "T":
-            return TTrainer(temporal="r", contrastive=True, temp_alpha=0.1, seed=seed, **COMMON)
+            return TTrainer(
+                temporal="r", contrastive=True, temp_alpha=0.1, seed=seed, **COMMON
+            )
         if name == "M2":
-            return TTrainer(temporal="r", contrastive=False, temp_alpha=0.1, seed=seed, **COMMON)
+            return TTrainer(
+                temporal="r", contrastive=False, temp_alpha=0.1, seed=seed, **COMMON
+            )
         if name == "Tp":
-            return TTrainer(temporal="p", contrastive=True, temp_alpha=0.1, seed=seed, **COMMON)
+            return TTrainer(
+                temporal="p", contrastive=True, temp_alpha=0.1, seed=seed, **COMMON
+            )
         if name == "M1":
             return MTrainer(seed=seed, **COMMON)
         raise ValueError(name)
@@ -80,7 +94,9 @@ def main() -> int:
     def report(label: str, passed: bool, detail: str = "") -> None:
         nonlocal ok
         ok = ok and passed
-        print(f"  [{'PASS' if passed else 'FAIL'}] {label}{': ' + detail if detail else ''}")
+        print(
+            f"  [{'PASS' if passed else 'FAIL'}] {label}{': ' + detail if detail else ''}"
+        )
 
     print("G2.1  same seed, same arm -> identical init")
     for a in ("T", "M2", "Tp", "M1"):
@@ -100,8 +116,11 @@ def main() -> int:
 
     print("G2.4  buffer RNG draws")
     report("seed 7 reproducible", rng_draws(7) == rng_draws(7), str(rng_draws(7)[0]))
-    report("seed 7 != seed 8", rng_draws(7) != rng_draws(8),
-           f"{rng_draws(7)[0]} vs {rng_draws(8)[0]}")
+    report(
+        "seed 7 != seed 8",
+        rng_draws(7) != rng_draws(8),
+        f"{rng_draws(7)[0]} vs {rng_draws(8)[0]}",
+    )
 
     print()
     print("G2 " + ("PASSES" if ok else "FAILS"))
