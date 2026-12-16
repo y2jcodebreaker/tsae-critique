@@ -287,3 +287,32 @@ afterwards. Incident 2 lost `T_seed1` precisely because collection was deferred;
 the fix is cadence, not scale.
 
 Loop launched 2026-12-15 19:56:49 UTC.
+
+### Seed 1 recovered, n = 2 secured 16 Dec 00:53 UTC
+
+| run | wall | status |
+|---|---|---|
+| `T_seed1` | 10,661 s = 2.96 h | ok |
+| `M1_seed1` | 7,116 s = 1.98 h | ok, **exit 0** |
+
+`M1_seed1` exiting 0 confirms the EXPC-C patch: the same entrypoint that
+returned rc=1 on `M1_seed0` now completes cleanly, with the checkpoint written
+as before. M1 came in 3.5% over the 6,877 s projected from the cross-host
+M1/T ratio.
+
+Both were pulled immediately on completion, while `T_seed2` trained. Verified
+on arrival:
+
+| run | sha256 (16) | seed | trainer_class |
+|---|---|---|---|
+| `T_seed0` | `c756ea6b981fe4c0` | 0 | `TemporalMatryoshkaBatchTopKTrainer` |
+| `M1_seed0` | `88337b11cbe184f0` | 0 | `MatryoshkaBatchTopKTrainer` |
+| `T_seed1` | `7658d1a69a41f0cd` | 1 | `TemporalMatryoshkaBatchTopKTrainer` |
+| `M1_seed1` | `943acef6e9f1bb78` | 1 | `MatryoshkaBatchTopKTrainer` |
+
+All four 100,734,544 bytes, all finite. `W_enc` differs between the arms within
+each seed -- which it must, since G2 certified they start identical -- and
+between seeds within each arm. No checkpoint was duplicated in transfer.
+
+**Two paired seeds now exist locally and cannot be lost to another credit
+failure.** Seed 2 is in progress with roughly $1.00 of margin.
