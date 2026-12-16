@@ -37,7 +37,7 @@
         "io": "out",
         "n_ctxs": 100,
         "ctx_len": 128,
-        "refresh_batch_size": 32,
+        "refresh_batch_size": 512,
         "out_batch_size": 8192,
         "device": "cpu"
     }
