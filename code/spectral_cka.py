@@ -116,10 +116,12 @@ def main() -> None:
         gs = {k: (v.float() if v.is_floating_point() else v)
               for k, v in gs.items()}
         ref_label, ref_encode = "m1", tsae_encode
+        ref_n_hi = int(gs["group_sizes"][0])
     else:
         gs_raw = np.load(args.gemmascope)
         gs = {k: torch.tensor(gs_raw[k]).float() for k in gs_raw.files}
         ref_label, ref_encode = "gemmascope", jumprelu_encode
+        ref_n_hi = None
     logger.info("reference %s, keys %s", ref_label,
                 {k: tuple(v.shape) for k, v in gs.items()})
 
@@ -144,6 +146,9 @@ def main() -> None:
             "tsae_full": f_t,
             ref_label: f_gs,
         }
+        if ref_n_hi is not None:
+            # the matched prefix: M1's own first group, the C2 comparison
+            reps["m1_high"] = f_gs[:, :ref_n_hi]
         for name, r in reps.items():
             rows.setdefault(f"{name}|slow", []).append(linear_cka(r, slow))
             rows.setdefault(f"{name}|fast", []).append(linear_cka(r, fast))
@@ -171,7 +176,11 @@ def main() -> None:
 
     logger.info("\n=== CKA (mean [95%% bootstrap over sequences]) ===")
     logger.info("%-14s %22s %22s", "representation", "slow", "fast")
-    for name in ["raw", ref_label, "tsae_full", "tsae_low", "tsae_high"]:
+    order = ["raw", ref_label]
+    if ref_n_hi is not None:
+        order.append("m1_high")
+    order += ["tsae_full", "tsae_low", "tsae_high"]
+    for name in order:
         cells = []
         for part in ["slow", "fast"]:
             v = np.array(rows[f"{name}|{part}"])

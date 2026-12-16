@@ -79,10 +79,12 @@ def main() -> None:
         gs = {k: (v.float() if v.is_floating_point() else v)
               for k, v in gs.items()}
         ref_label, ref_is_sae = "m1_full", True
+        ref_n_hi = int(gs["group_sizes"][0])
     else:
         gs_raw = np.load(args.gemmascope)
         gs = {k: torch.tensor(gs_raw[k]).float() for k in gs_raw.files}
         ref_label, ref_is_sae = "gemmascope_full", False
+        ref_n_hi = None   # Gemma Scope is not nested: it has no first group
     logger.info("reference: %s", ref_label)
 
     per_seq: dict[str, list[float]] = {}
@@ -102,13 +104,19 @@ def main() -> None:
                 pre_gs = x @ gs["W_enc"] + gs["b_enc"]
             f_gs = pre_gs * (pre_gs > gs["threshold"])
             rec_gs = f_gs @ gs["W_dec"] + gs["b_dec"]
+            if ref_n_hi is not None:
+                rec_gs_hi = (f_gs[:, :ref_n_hi] @ gs["W_dec"][:ref_n_hi]
+                             + gs["b_dec"])
 
         xs, xf = split_slow_fast(x)
         exact_err.append(float((x - (xs + xf)).abs().max() / x.abs().max()))
         nesting_ok.append(fve(x, rec_high) < fve(x, rec_full))
 
-        for name, rec in (("tsae_high", rec_high), ("tsae_full", rec_full),
-                          (ref_label, rec_gs)):
+        recs = [("tsae_high", rec_high), ("tsae_full", rec_full),
+                (ref_label, rec_gs)]
+        if ref_n_hi is not None:
+            recs.append(("m1_high", rec_gs_hi))
+        for name, rec in recs:
             rs, rf = split_slow_fast(rec)
             per_seq.setdefault(f"{name}|total", []).append(fve(x, rec))
             per_seq.setdefault(f"{name}|slow", []).append(fve(xs, rs))
@@ -138,13 +146,15 @@ def main() -> None:
     logger.info("\n=== FVE by frequency band (mean [95%% bootstrap over docs]) ===")
     logger.info("%-17s %21s %21s %21s", "reconstruction", "total", "slow band",
                 "fast band")
-    for name in [ref_label, "tsae_full", "tsae_high"]:
+    rows = ([ref_label, "m1_high"] if ref_n_hi is not None else [ref_label])
+    rows += ["tsae_full", "tsae_high"]
+    for name in rows:
         logger.info("%-17s %21s %21s %21s", name, ci(f"{name}|total"),
                     ci(f"{name}|slow"), ci(f"{name}|fast"))
 
     logger.info("\n=== slow-minus-fast gap (the quantity under test) ===")
     gaps = {}
-    for name in [ref_label, "tsae_full", "tsae_high"]:
+    for name in rows:
         g = np.array(per_seq[f"{name}|slow"]) - np.array(per_seq[f"{name}|fast"])
         gaps[name] = g
         boot = np.array([rng.choice(g, g.size, replace=True).mean()
@@ -152,11 +162,18 @@ def main() -> None:
         lo, hi = np.percentile(boot, [2.5, 97.5])
         logger.info("%-17s %+.3f [%+.3f,%+.3f]", name, g.mean(), lo, hi)
 
-    diff = gaps["tsae_high"] - gaps[ref_label]
+    # expC-preregistration.md, C2: "G_T = slow-minus-fast FVE gap for arm T's
+    # high block, G_M the same for arm M's FIRST GROUP". Against a nested
+    # baseline the comparison is prefix-to-prefix; comparing T's prefix to M's
+    # whole dictionary would leave in the nesting confound C2 exists to remove.
+    # Gemma Scope has no first group, so A2 necessarily used the full reference.
+    contrast = "m1_high" if ref_n_hi is not None else ref_label
+    logger.info("\ncontrast: tsae_high minus %s", contrast)
+    diff = gaps["tsae_high"] - gaps[contrast]
     boot = np.array([rng.choice(diff, diff.size, replace=True).mean()
                      for _ in range(args.boot)])
     lo, hi = np.percentile(boot, [2.5, 97.5])
-    logger.info("\nhigh-block gap minus baseline gap: %+.3f [%+.3f,%+.3f]",
+    logger.info("high-block gap minus baseline gap: %+.3f [%+.3f,%+.3f]",
                 diff.mean(), lo, hi)
     logger.info("pre-registered criterion: supported only if this exceeds "
                 "%+.2f with the interval excluding it -> %s",
