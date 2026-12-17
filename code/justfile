@@ -125,6 +125,12 @@ pull-data:
     rsync -az --info=progress2 \
         {{REMOTE}}:{{REMOTE_DIR}}/code/data/ \
         data/remote
+    mkdir -p data/remote
+    rsync -av --info=progress2 \
+        {{REMOTE}}:{{REMOTE_DIR}}/code/data/acts_c.pt \
+        data/remote/acts_c.pt
+
+    sha256sum data/acts_c.pt data/remote/acts_c.pt
 
 pull-checkpoints:
     mkdir -p ../checkpoints ../checkpoints-smoke
@@ -134,6 +140,12 @@ pull-checkpoints:
     rsync -az --info=progress2 \
         {{REMOTE}}:{{REMOTE_DIR}}/checkpoints-smoke/ \
         ../checkpoints-smoke/
+
+pull-full:
+    mkdir -p results/remote-full
+    rsync -az --info=progress2 \
+        {{REMOTE}}:{{REMOTE_DIR}}/code/results/ \
+        results/remote-full/
 
 remote:
     ssh {{REMOTE}}

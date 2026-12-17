@@ -1,0 +1,27 @@
+activations (100, 499, 2304) (layer 12)
+  25/100 sequences
+  50/100 sequences
+  75/100 sequences
+  100/100 sequences
+
+=== GATES ===
+G1 totals reproduce : T-SAE full FVE 0.772 (Exp A measured 0.772) -> PASS
+G2 decomposition    : max rel error 2.26e-07 -> PASS
+G3 nesting sanity   : high < full on 100/100 sequences -> PASS
+
+=== FVE by frequency band (mean [95%% bootstrap over docs]) ===
+reconstruction                    total             slow band             fast band
+gemmascope_full     0.784 [0.779,0.790]   0.831 [0.827,0.834]   0.595 [0.590,0.600]
+tsae_full           0.772 [0.766,0.777]   0.829 [0.822,0.834]   0.590 [0.583,0.596]
+tsae_high           0.639 [0.631,0.646]   0.719 [0.709,0.727]   0.321 [0.309,0.332]
+
+=== slow-minus-fast gap (the quantity under test) ===
+gemmascope_full   +0.236 [+0.233,+0.239]
+tsae_full         +0.239 [+0.236,+0.242]
+tsae_high         +0.398 [+0.392,+0.404]
+
+high-block gap minus baseline gap: +0.161 [+0.155,+0.167]
+pre-registered criterion: supported only if this exceeds +0.10 with the interval excluding it -> SUPPORTED
+[PROFILE] load input files: 1.925s
+[PROFILE] per-sequence reconstruction and FFT: 28.042s
+[PROFILE] bootstrap confidence intervals: 0.095s
