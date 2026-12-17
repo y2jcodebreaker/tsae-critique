@@ -1,1 +1,2 @@
 run	arm	seed	steps	wall_s	status	finished_at
+T_seed2	T	2	40000	36792	FAIL(rc=130)	2026-12-17T10:21:08-08:00
