@@ -640,3 +640,78 @@ what failed was the projection of how much compute that cap bought (see
 `expC-runlog.md`, where G3's two-point timing method is shown to have
 understated the temporal arms by 43% and to have missed a 17.8% difference
 between the two hosts).
+
+## Amendment 5 — seed 2 recovered on Jetstream2, 17 Dec 2026
+
+**Written after the runs finished and before any metric was computed on
+them.** Like Amendment 4 this is a post-hoc amendment, and like Amendment 4
+it says so rather than hiding it. Unlike Amendment 4, the thing it records is
+a gain rather than a loss, which makes the ordering below load-bearing: the
+only guarantee that seed 2 was not added because of what it shows is that
+this text was committed before `block_fve.py` was pointed at it.
+
+### What happened
+
+The Jetstream2 allocation freed an instance on 16 Dec and the two remaining
+seed-2 arms were trained there overnight, at the pre-registered 40,000 steps,
+through the same patched entrypoints and the same `-temporal r` pairing as
+seeds 0 and 1.
+
+| run | wall | state |
+|---|---|---|
+| `T_seed2` | 18,237 s (5 h 04 m) | complete, exit 0 |
+| `M1_seed2` | 13,355 s (3 h 43 m) | trained 40000/40000, process exited non-zero |
+
+`M1_seed2`'s non-zero exit is Incident 1 again: `train_baseline.py` finishes
+training and saves, then its hardcoded post-training evaluation path ignores
+`--save-path` and raises `FileNotFoundError` on
+`../../checkpoints/M1_seed2/trainer_0/config.json`. The one-line patch that
+skipped that evaluation on the rented hosts was not present on this host. The
+failure is after `trainSAE` returns and cannot affect the trained artefact. A
+separate evaluation pass over the saved checkpoint subsequently ran to
+completion, which is the direct evidence that the checkpoint is intact.
+
+The run-log status column disagrees with all of this: it records `T_seed2` as
+`ok`, `M1_seed2` as `FAIL(rc=1)`, and the successful evaluation as
+`FAIL(rc=0)`. The column reports the harness's exit-code handling, not whether
+a run produced a usable checkpoint. The logs, not the column, are the record.
+
+### What changes, and the condition on it
+
+If the gate below passes, Experiment C reports **three** paired seeds instead
+of two, and the Limitations text stating that seed 2 did not complete is
+retired. Nothing else changes: the arms, the step count, the pairing mode, the
+analysis script and criterion C2's +0.08 bar are all as pre-registered.
+
+**Gate G6 (new, and the only new gate): pairing on this host.** Seeds 0 and 1
+were paired by initial-parameter hashes matched across arms and across hosts.
+No initial-parameter hashes were logged for the seed-2 runs, so that evidence
+does not exist for them and cannot be manufactured after the fact. What can be
+established is that the mechanism holds in this environment: run
+`code/scripts/g2_pairing.py` on the Jetstream2 instance, which constructs the arms
+through the same trainer classes and checks that one seed gives one
+initialisation across arms. It is CPU-only and costs seconds. **If G6 fails,
+seed 2 is reported as completed-but-unpaired and is excluded from Table 4.**
+
+The gate is needed because this is a third host with a different torch and
+Triton build, and `torch.manual_seed` is reproducible within a build but not
+guaranteed across builds.
+
+Cross-host comparability is *not* required and is not claimed. C2's contrast is
+within-seed and paired on a single host; seeds enter as exchangeable draws. Seed
+2's initialisation almost certainly differs from what seed 2 would have been on
+the RunPod 4090s, and that is irrelevant to a within-seed contrast. What would
+matter, and what G6 tests, is T and M1 at seed 2 disagreeing with each other.
+
+### What is pre-committed
+
+Seed 2 is reported whatever it shows. If its contrast disagrees with the
++0.010 and +0.009 of seeds 0 and 1, that disagreement is reported with the same
+prominence, and the across-seed spread is described rather than averaged away.
+Seed 2 will not be dropped, re-run, or relabelled on the basis of its value.
+Criterion C2's threshold stays at +0.08 and is not touched.
+
+If the analysis cannot be completed before the submission deadline, Experiment
+C is reported at n=2 exactly as drafted, with a one-line note that seed 2
+trained to completion and was not analysed in time. That is the default, and it
+requires no further decision.
