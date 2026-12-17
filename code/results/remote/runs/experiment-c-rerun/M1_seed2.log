@@ -1,0 +1,28 @@
+  0%|          | 0/40000 [00:00<?, ?it/s]  0%|          | 0/40000 [00:00<?, ?it/s]
+Traceback (most recent call last):
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/dictionary_learning/train_baseline.py", line 230, in <module>
+    trainSAE(
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/dictionary_learning/training.py", line 213, in trainSAE
+    for step, act in enumerate(tqdm(data, total=steps)):
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/tqdm/std.py", line 1186, in __iter__
+    for obj in iterable:
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/dictionary_learning/buffer.py", line 251, in __next__
+    self.refresh()
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/dictionary_learning/buffer.py", line 317, in refresh
+    with self.model.trace(
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/nnsight/contexts/Tracer.py", line 83, in __enter__
+    self.invoker.__enter__()
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/nnsight/contexts/Invoker.py", line 78, in __enter__
+    with GlobalTracingContext.exit_global_tracing_context():
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/nnsight/contexts/GraphBasedContext.py", line 350, in __exit__
+    raise exc_val
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/nnsight/contexts/Invoker.py", line 82, in __enter__
+    self.inputs, batch_size = self.tracer.model._prepare_inputs(
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/nnsight/models/LanguageModel.py", line 286, in _prepare_inputs
+    inputs = self._tokenize(inputs, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/exouser/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/nnsight/models/LanguageModel.py", line 246, in _tokenize
+    return self.tokenizer(inputs, return_tensors="pt", padding=True, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: 'str' object is not callable

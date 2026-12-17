@@ -1,1 +1,37 @@
 warning: `VIRTUAL_ENV=/mnt/d/USC/CS567/tsae-critique/temporal-saes/.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+Traceback (most recent call last):
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/dictionary_learning/train_temporal.py", line 2, in <module>
+    from nnsight import LanguageModel
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/nnsight/__init__.py", line 23, in <module>
+    import torch
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/__init__.py", line 3367, in <module>
+    from torch import (
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/export/__init__.py", line 11, in <module>
+    from torch.fx.passes.infra.pass_base import PassResult
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/fx/passes/__init__.py", line 1, in <module>
+    from . import (
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/fx/passes/runtime_assert.py", line 23, in <module>
+    from torch.fx.experimental.proxy_tensor import py_sym_types
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/fx/experimental/proxy_tensor.py", line 1256, in <module>
+    @torch.library.register_fake("coor::current_device")
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/library.py", line 1271, in register
+    use_lib._register_fake(
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/library.py", line 333, in _register_fake
+    source = torch._library.utils.get_source(_stacklevel + 1)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/USC/CS567/tsae-critique/temporal-saes/dictionary_learning/.venv/lib/python3.12/site-packages/torch/_library/utils.py", line 45, in get_source
+    frame = inspect.getframeinfo(sys._getframe(stacklevel))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/mid11/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/inspect.py", line 1718, in getframeinfo
+    lines, lnum = findsource(frame)
+                  ^^^^^^^^^^^^^^^^^
+  File "/home/mid11/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/inspect.py", line 1090, in findsource
+    module = getmodule(object, file)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/mid11/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/inspect.py", line 1016, in getmodule
+    os.path.realpath(f)] = module.__name__
+    ^^^^^^^^^^^^^^^^^^^
+  File "<frozen posixpath>", line 424, in realpath
+  File "<frozen posixpath>", line 468, in _joinrealpath
+KeyboardInterrupt
