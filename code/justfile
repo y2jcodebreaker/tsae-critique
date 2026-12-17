@@ -27,6 +27,8 @@ C_K := "20"
 C_STEPS := env_var_or_default("C_STEPS", "40000")
 
 # Cloud Compute
+REMOTE_CLOUD := env_var_or_default("REMOTE_CLOUD", "CIS262089_IU")
+REMOTE_SERVER := env_var_or_default("REMOTE_SERVER", "a0865901-097e-4d3d-8f38-a4a2ce7f6cbf")
 REMOTE := "exouser@149.165.155.167"
 REMOTE_DIR := "~/tsae-critique"
 
@@ -70,6 +72,24 @@ pull-logs:
 
 remote:
     ssh {{REMOTE}}
+
+# Validate CLI installation, credentials, and API connectivity.
+openstack-setup:
+    @command -v openstack >/dev/null || { echo "openstack CLI not found on PATH"; exit 1; }
+    @test -f "$HOME/.config/openstack/clouds.yaml" || { echo "clouds.yaml not found"; exit 1; }
+    @openstack --os-cloud "{{REMOTE_CLOUD}}" server list
+
+# Display the target instance's current state.
+remote-status:
+    @openstack --os-cloud "{{REMOTE_CLOUD}}" server show "{{REMOTE_SERVER}}" -f yaml
+
+# Shelve the instance.
+remote-shelve:
+    @openstack --os-cloud "{{REMOTE_CLOUD}}" server shelve --wait "{{REMOTE_SERVER}}"
+
+# Restore the instance.
+remote-unshelve:
+    @openstack --os-cloud "{{REMOTE_CLOUD}}" server unshelve --wait "{{REMOTE_SERVER}}"
 
 # Resource acquisition (explicit)
 hf-saes-ckpt:
