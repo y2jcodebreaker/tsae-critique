@@ -59,8 +59,14 @@ build-writeup:
         -outdir="{{WRITEUP_DIR}}" \
         "{{WRITEUP_SRC}}"
 
-# LaTeX clean
-clean-writeup:
+# Cleanup
+clean:
+    rm -rf "{{BUILD_DIR}}"
+    latexmk -c -outdir="{{WRITEUP_DIR}}" "{{WRITEUP_SRC}}"
+
+# Full Cleanup
+clean-all: clean
+    rm -rf "{{DIST_DIR}}"
     latexmk -C -outdir="{{WRITEUP_DIR}}" "{{WRITEUP_SRC}}"
 
 # Complete build
