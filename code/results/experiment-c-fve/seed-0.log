@@ -1,10 +1,11 @@
 warning: `VIRTUAL_ENV=/mnt/d/USC/CS567/tsae-critique/temporal-saes/.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+activations (320, 25, 2304) (layer 12)
 Traceback (most recent call last):
   File "/mnt/d/USC/CS567/tsae-critique/code/scripts/block_fve.py", line 219, in <module>
     main()
-  File "/mnt/d/USC/CS567/tsae-critique/code/scripts/block_fve.py", line 79, in main
-    blob = torch.load(args.acts, map_location="cpu", weights_only=True)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/USC/CS567/tsae-critique/code/scripts/block_fve.py", line 93, in main
+    gs = torch.load(args.baseline, map_location="cpu", weights_only=True)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "/mnt/d/USC/CS567/tsae-critique/code/.venv/lib/python3.12/site-packages/torch/serialization.py", line 1566, in load
     with _open_file_like(f, "rb") as opened_file:
          ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -14,4 +15,4 @@ Traceback (most recent call last):
   File "/mnt/d/USC/CS567/tsae-critique/code/.venv/lib/python3.12/site-packages/torch/serialization.py", line 777, in __init__
     super().__init__(open(name, mode))  # noqa: SIM115
                      ^^^^^^^^^^^^^^^^
-FileNotFoundError: [Errno 2] No such file or directory: 'data/acts_c.pt'
+FileNotFoundError: [Errno 2] No such file or directory: '../checkpoints-smoke/M1_seed0/trainer_0/ae.pt'

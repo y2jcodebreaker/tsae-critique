@@ -107,6 +107,7 @@ deploy:
         --exclude='.env' \
         --exclude='code/results/remote/' \
         --exclude='code/data/remote' \
+        --exclude='checkpoints/remote' \
         ../ {{REMOTE}}:{{REMOTE_DIR}}/
 
 pull-logs:
@@ -125,10 +126,19 @@ pull-data:
         {{REMOTE}}:{{REMOTE_DIR}}/code/data/ \
         data/remote
 
+pull-checkpoints:
+    mkdir -p ../checkpoints ../checkpoints-smoke
+    rsync -az --info=progress2 \
+        {{REMOTE}}:{{REMOTE_DIR}}/checkpoints/ \
+        ../checkpoints/
+    rsync -az --info=progress2 \
+        {{REMOTE}}:{{REMOTE_DIR}}/checkpoints-smoke/ \
+        ../checkpoints-smoke/
+
 remote:
     ssh {{REMOTE}}
 
-remote-pull: pull-logs pull-data
+remote-pull: pull-logs pull-data pull-checkpoints
 
 # Validate CLI installation, credentials, and API connectivity.
 openstack-setup:
