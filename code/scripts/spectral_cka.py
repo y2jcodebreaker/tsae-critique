@@ -21,7 +21,6 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from common.device import profile_phase
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)
@@ -90,52 +89,80 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--acts", type=Path, required=True)
     ap.add_argument("--tsae", type=Path, required=True)
-    ap.add_argument("--gemmascope", type=Path, required=True)
+    ref = ap.add_mutually_exclusive_group(required=True)
+    ref.add_argument(
+        "--gemmascope", type=Path, help="Gemma Scope .npz: JumpReLU, encodes x directly"
+    )
+    ref.add_argument(
+        "--baseline",
+        type=Path,
+        help="matched M1 .pt state dict: same forward as --tsae",
+    )
     ap.add_argument("--boot", type=int, default=1000)
-    ap.add_argument("--profile", action="store_true", help="print phase timings")
+    ap.add_argument(
+        "--fve-ref",
+        type=float,
+        default=0.75,
+        help="expected T-SAE FVE for gate G3 "
+        "(0.75 = the paper's Gemma figure; Pythia differs)",
+    )
     args = ap.parse_args()
 
-    with profile_phase("load input files", enabled=args.profile):
-        blob = torch.load(args.acts, map_location="cpu", weights_only=True)
-        sd = torch.load(args.tsae, map_location="cpu", weights_only=True)
-        gs_raw = np.load(args.gemmascope)
+    blob = torch.load(args.acts, map_location="cpu", weights_only=True)
     acts = blob["acts"].float()
     n_seq, t_len, _ = acts.shape
     logger.info("activations %s (layer %d)", tuple(acts.shape), blob["layer"])
 
+    sd = torch.load(args.tsae, map_location="cpu", weights_only=True)
     sd = {k: (v.float() if v.is_floating_point() else v) for k, v in sd.items()}
     n_hi = int(sd["group_sizes"][0])
 
-    gs = {k: torch.tensor(gs_raw[k]).float() for k in gs_raw.files}
-    logger.info("gemma scope keys %s", {k: tuple(v.shape) for k, v in gs.items()})
+    # A matched M1 checkpoint comes from the same codebase as --tsae and must
+    # use tsae_encode, not jumprelu_encode: the latter omits the pre-decoder
+    # bias subtraction and would understate the baseline without erroring.
+    if args.baseline is not None:
+        gs = torch.load(args.baseline, map_location="cpu", weights_only=True)
+        gs = {k: (v.float() if v.is_floating_point() else v) for k, v in gs.items()}
+        ref_label, ref_encode = "m1", tsae_encode
+        ref_n_hi = int(gs["group_sizes"][0])
+    else:
+        gs_raw = np.load(args.gemmascope)
+        gs = {k: torch.tensor(gs_raw[k]).float() for k in gs_raw.files}
+        ref_label, ref_encode = "gemmascope", jumprelu_encode
+        ref_n_hi = None
+    logger.info(
+        "reference %s, keys %s", ref_label, {k: tuple(v.shape) for k, v in gs.items()}
+    )
 
     recon_err, energy_ratio, cuts, fves = [], [], [], []
     rows: dict[str, list[float]] = {}
 
-    with profile_phase("per-sequence FFT, encoding, and CKA", enabled=args.profile):
-        for i in range(n_seq):
-            x = acts[i]
-            slow, fast, cut = split_slow_fast(x)
-            cuts.append(cut)
-            recon_err.append(float((x - (slow + fast)).abs().max() / x.abs().max()))
-            energy_ratio.append(float(slow.pow(2).sum() / fast.pow(2).sum()))
+    for i in range(n_seq):
+        x = acts[i]
+        slow, fast, cut = split_slow_fast(x)
+        cuts.append(cut)
+        recon_err.append(float((x - (slow + fast)).abs().max() / x.abs().max()))
+        energy_ratio.append(float(slow.pow(2).sum() / fast.pow(2).sum()))
 
-            f_t = tsae_encode(sd, x)
-            fves.append(fve(x, tsae_reconstruct(sd, f_t)))
-            f_gs = jumprelu_encode(gs, x)
+        f_t = tsae_encode(sd, x)
+        fves.append(fve(x, tsae_reconstruct(sd, f_t)))
+        f_gs = ref_encode(gs, x)
 
-            reps = {
-                "raw": x,
-                "tsae_high": f_t[:, :n_hi],
-                "tsae_low": f_t[:, n_hi:],
-                "tsae_full": f_t,
-                "gemmascope": f_gs,
-            }
-            for name, r in reps.items():
-                rows.setdefault(f"{name}|slow", []).append(linear_cka(r, slow))
-                rows.setdefault(f"{name}|fast", []).append(linear_cka(r, fast))
-            if (i + 1) % 20 == 0:
-                logger.info("  %d/%d sequences", i + 1, n_seq)
+        reps = {
+            "raw": x,
+            "tsae_high": f_t[:, :n_hi],
+            "tsae_low": f_t[:, n_hi:],
+            "tsae_full": f_t,
+            ref_label: f_gs,
+        }
+        if ref_n_hi is not None:
+            # the matched prefix: M1's own first group, the C2 comparison
+            reps["m1_high"] = f_gs[:, :ref_n_hi]
+        for name, r in reps.items():
+            rows.setdefault(f"{name}|slow", []).append(linear_cka(r, slow))
+            rows.setdefault(f"{name}|fast", []).append(linear_cka(r, fast))
+        if (i + 1) % 20 == 0:
+            logger.info("  %d/%d sequences", i + 1, n_seq)
 
     logger.info("\n=== GATES ===")
     g2a = max(recon_err)
@@ -153,9 +180,10 @@ def main() -> None:
     )
     g3 = float(np.mean(fves))
     logger.info(
-        "G3 encoder sanity : T-SAE FVE %.3f (paper reports 0.75) -> %s",
+        "G3 encoder sanity : T-SAE FVE %.3f (expected %.3f) -> %s",
         g3,
-        "PASS" if abs(g3 - 0.75) <= 0.05 else "FAIL",
+        args.fve_ref,
+        "PASS" if abs(g3 - args.fve_ref) <= 0.05 else "FAIL",
     )
     g1s, g1f = float(np.mean(rows["raw|slow"])), float(np.mean(rows["raw|fast"]))
     logger.info(
@@ -173,20 +201,20 @@ def main() -> None:
 
     logger.info("\n=== CKA (mean [95%% bootstrap over sequences]) ===")
     logger.info("%-14s %22s %22s", "representation", "slow", "fast")
-    with profile_phase("bootstrap CKA confidence intervals", enabled=args.profile):
-        for name in ["raw", "gemmascope", "tsae_full", "tsae_low", "tsae_high"]:
-            cells = []
-            for part in ["slow", "fast"]:
-                v = np.array(rows[f"{name}|{part}"])
-                boot = np.array(
-                    [
-                        RNG.choice(v, v.size, replace=True).mean()
-                        for _ in range(args.boot)
-                    ]
-                )
-                lo, hi = np.percentile(boot, [2.5, 97.5])
-                cells.append(f"{v.mean():.3f} [{lo:.3f},{hi:.3f}]")
-            logger.info("%-14s %22s %22s", name, cells[0], cells[1])
+    order = ["raw", ref_label]
+    if ref_n_hi is not None:
+        order.append("m1_high")
+    order += ["tsae_full", "tsae_low", "tsae_high"]
+    for name in order:
+        cells = []
+        for part in ["slow", "fast"]:
+            v = np.array(rows[f"{name}|{part}"])
+            boot = np.array(
+                [RNG.choice(v, v.size, replace=True).mean() for _ in range(args.boot)]
+            )
+            lo, hi = np.percentile(boot, [2.5, 97.5])
+            cells.append(f"{v.mean():.3f} [{lo:.3f},{hi:.3f}]")
+        logger.info("%-14s %22s %22s", name, cells[0], cells[1])
 
     width = np.percentile(
         [

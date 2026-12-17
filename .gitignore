@@ -16,7 +16,21 @@ ckpt/
 
 # Build artefacts and generated documents
 __pycache__/
-*.pyc
 *.docx
 *.pdf
 .DS_Store
+*.py[oc]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Build and distribution artifacts
+build/
+dist/
+wheels/
+*.egg-info/
+
+# Environment variables and secrets
+.env
+.env.*

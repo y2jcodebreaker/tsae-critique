@@ -5,15 +5,45 @@ set minimum-version := "1.59.0"
 # Paths
 PYTHON := "uv run python"
 CACHE := "./hf"
+RESULTS := "results"
+RUN_LOGS := join(RESULTS, "runs")
 TSAE := "./ckpt/ae.pt"
 GS_REPO := "google/gemma-scope-2b-pt-res"
 GS_FILE := "layer_12/width_16k/average_l0_22/params.npz"
 GS := join(CACHE, GS_REPO, GS_FILE)
 DEVICE := env_var_or_default("DEVICE", "auto")
-C_STEPS := env_var_or_default("C_STEPS", "50000")
+
+# Documentation
+ROOT_DIR := ".."
+name := "csci567_tsae_report"
+DOCS_DIR := ROOT_DIR / "report"
+BUILD_DIR := ROOT_DIR / "build"
+STAGE_DIR := ROOT_DIR / "stage"
+DIST_DIR := ROOT_DIR / "dist"
+ARCHIVE := DIST_DIR / (name + ".zip")
+
+WRITEUP_SRC := DOCS_DIR / "report.tex"
+WRITEUP_DIR := BUILD_DIR / "report"
+WRITEUP_PDF := WRITEUP_DIR / "report.pdf"
+DIST_PDF := DIST_DIR / (name + ".pdf")
+
+# Experiment C
+C_ENTRY := "../temporal-saes/dictionary_learning"
+C_OUT := env_var_or_default("C_OUT", "../checkpoints")
+C_LOG := env_var_or_default("C_LOG", "results/experiment-c.tsv")
+C_RUN_LOGS := env_var_or_default("C_RUN_LOGS", "results/runs/experiment-c")
+
+C_MODEL := "EleutherAI/pythia-160m"
+C_DEVICE := env_var_or_default("C_DEVICE", "cuda:0")
+C_DICT_SIZE := "16384"
+C_LAYER := "8"
+C_K := "20"
+C_STEPS := env_var_or_default("C_STEPS", "40000")
 
 # Cloud Compute
-REMOTE := "ubuntu@149.165.155.167"
+REMOTE_CLOUD := env_var_or_default("REMOTE_CLOUD", "CIS262089_IU")
+REMOTE_SERVER := env_var_or_default("REMOTE_SERVER", "a0865901-097e-4d3d-8f38-a4a2ce7f6cbf")
+REMOTE := "exouser@149.165.155.167"
 REMOTE_DIR := "~/tsae-critique"
 
 default:
@@ -21,6 +51,40 @@ default:
 
 help:
     @just --list
+
+# LaTeX build
+build-writeup:
+    mkdir -p "{{WRITEUP_DIR}}"
+    latexmk -pdf -interaction=nonstopmode \
+        -outdir="{{WRITEUP_DIR}}" \
+        "{{WRITEUP_SRC}}"
+
+# Cleanup
+clean:
+    rm -rf "{{BUILD_DIR}}"
+    latexmk -c -outdir="{{WRITEUP_DIR}}" "{{WRITEUP_SRC}}"
+
+# Full Cleanup
+clean-all: clean
+    rm -rf "{{DIST_DIR}}"
+    latexmk -C -outdir="{{WRITEUP_DIR}}" "{{WRITEUP_SRC}}"
+
+# Complete build
+build: build-writeup
+
+# Staging
+stage: build
+    rm -rf "{{STAGE_DIR}}"
+    mkdir -p "{{STAGE_DIR}}"
+    cp "{{WRITEUP_PDF}}" "{{STAGE_DIR}}/{{name}}.pdf"
+
+# Distribution
+package: stage
+    mkdir -p "{{DIST_DIR}}"
+    cd "{{STAGE_DIR}}" && zip -r "{{ARCHIVE}}" .
+    cp "{{WRITEUP_PDF}}" "{{DIST_PDF}}"
+    @echo "Created {{ARCHIVE}}"
+    @echo "Created {{DIST_PDF}}"
 
 # Environment
 check:
@@ -41,6 +105,9 @@ deploy:
         --exclude='__pycache__/' \
         --exclude='.git' \
         --exclude='.env' \
+        --exclude='code/results/remote/' \
+        --exclude='code/data/remote' \
+        --exclude='checkpoints/remote' \
         ../ {{REMOTE}}:{{REMOTE_DIR}}/
 
 pull-logs:
@@ -48,12 +115,60 @@ pull-logs:
     rsync -az --info=progress2 \
         --include='*/' \
         --include='*.log' \
+        --include='*.tsv' \
         --exclude='*' \
         {{REMOTE}}:{{REMOTE_DIR}}/code/results/ \
         results/remote/
 
+pull-data:
+    mkdir -p data/remote
+    rsync -az --info=progress2 \
+        {{REMOTE}}:{{REMOTE_DIR}}/code/data/ \
+        data/remote
+    mkdir -p data/remote
+    rsync -av --info=progress2 \
+        {{REMOTE}}:{{REMOTE_DIR}}/code/data/acts_c.pt \
+        data/remote/acts_c.pt
+
+    sha256sum data/acts_c.pt data/remote/acts_c.pt
+
+pull-checkpoints:
+    mkdir -p ../checkpoints ../checkpoints-smoke
+    rsync -az --info=progress2 \
+        {{REMOTE}}:{{REMOTE_DIR}}/checkpoints/ \
+        ../checkpoints/
+    rsync -az --info=progress2 \
+        {{REMOTE}}:{{REMOTE_DIR}}/checkpoints-smoke/ \
+        ../checkpoints-smoke/
+
+pull-full:
+    mkdir -p results/remote-full
+    rsync -az --info=progress2 \
+        {{REMOTE}}:{{REMOTE_DIR}}/code/results/ \
+        results/remote-full/
+
 remote:
     ssh {{REMOTE}}
+
+remote-pull: pull-logs pull-data pull-checkpoints
+
+# Validate CLI installation, credentials, and API connectivity.
+openstack-setup:
+    @command -v openstack >/dev/null || { echo "openstack CLI not found on PATH"; exit 1; }
+    @test -f "$HOME/.config/openstack/clouds.yaml" || { echo "clouds.yaml not found"; exit 1; }
+    @openstack --os-cloud "{{REMOTE_CLOUD}}" server list
+
+# Display the target instance's current state.
+remote-status:
+    @openstack --os-cloud "{{REMOTE_CLOUD}}" server show "{{REMOTE_SERVER}}" -f yaml
+
+# Shelve the instance.
+remote-shelve:
+    @openstack --os-cloud "{{REMOTE_CLOUD}}" server shelve --wait "{{REMOTE_SERVER}}"
+
+# Restore the instance.
+remote-unshelve:
+    @openstack --os-cloud "{{REMOTE_CLOUD}}" server unshelve --wait "{{REMOTE_SERVER}}"
 
 # Resource acquisition (explicit)
 hf-saes-ckpt:
@@ -101,26 +216,160 @@ collect-b:
         --cache-dir {{CACHE}} \
         --out data/acts_b_320x25.pt
 
-# Experiment C training. Invoke once per seed, e.g. `just train-c 0`.
-# The trainer's post-training loader expects this save path relative to its cwd.
-train-c seed="0":
-    #!/usr/bin/env bash
-    set -o pipefail
-    mkdir -p ../checkpoints results
-    cd ../temporal-saes/dictionary_learning
-    uv run --project .. python dictionary_learning/train_baseline.py \
+collect-c:
+    mkdir -p data
+    uv run python scripts/collect_activations.py \
+        --n-seq 320 \
+        --keep-last 25 \
         --device {{DEVICE}} \
-        --model EleutherAI/pythia-160m \
-        --layer 8 \
-        --dict-size 16384 \
-        --k 20 \
-        --n-ctxs 100 \
-        --ctx-len 128 \
-        --seed {{seed}} \
-        --max-steps {{C_STEPS}} \
-        --run-name exp-c-seed-{{seed}} \
-        --disable-wandb \
-        --save-path ../../checkpoints 2>&1 | tee ../../code/results/test-c-seed-{{seed}}.log
+        --cache-dir {{CACHE}} \
+        --out data/acts_c.pt
+
+# Experiment C: fan-out across arms and paired seeds.
+#
+# Examples:
+#   just train-c
+#   just train-c "T M1"
+#   just train-c "T M1" 0 2
+#   just train-c "Tp" 0 1
+#
+# Arguments: arms, pod_id, n_pods, seeds
+
+train-c arms="T M2 Tp M1" pod_id="0" n_pods="1" seeds="0 1 2":
+    #!/usr/bin/env bash
+    set -uo pipefail
+
+    ROOT="$PWD"
+    ENTRY="$ROOT/{{C_ENTRY}}"
+    OUT="$ROOT/{{C_OUT}}"
+    LOG="$ROOT/{{C_LOG}}"
+    RUN_LOGS="$ROOT/{{C_RUN_LOGS}}"
+
+    POD_ID="{{pod_id}}"
+    N_PODS="{{n_pods}}"
+    ARMS="{{arms}}"
+    SEEDS="{{seeds}}"
+    STEPS="{{C_STEPS}}"
+
+    if ! [[ "$N_PODS" =~ ^[1-9][0-9]*$ ]] ||
+       ! [[ "$POD_ID" =~ ^[0-9]+$ ]] ||
+       [ "$POD_ID" -ge "$N_PODS" ]; then
+        echo "Invalid pod configuration: $POD_ID/$N_PODS"
+        exit 1
+    fi
+
+    mkdir -p "$OUT" "$(dirname "$LOG")" "$RUN_LOGS"
+
+    cd "$ENTRY" || exit 1
+
+    if [ ! -f "$LOG" ]; then
+        printf 'run\tarm\tseed\tsteps\twall_s\tstatus\tfinished_at\n' > "$LOG"
+    fi
+
+    idx=0
+    ran=0
+    skipped=0
+    failed=0
+
+    for seed in $SEEDS; do
+        for arm in $ARMS; do
+            if [ $((idx % N_PODS)) -ne "$POD_ID" ]; then
+                idx=$((idx+1))
+                continue
+            fi
+
+            idx=$((idx+1))
+
+            name="${arm}_seed${seed}"
+            ckpt="$OUT/$name/trainer_0/ae.pt"
+            eval="$OUT/$name/eval_results.json"
+            logfile="$RUN_LOGS/$name.log"
+
+            case "$arm" in
+                T)
+                    script="dictionary_learning/train_temporal.py"
+                    arm_args=(--temporal r --contrastive --temp_alpha 0.1)
+                    ;;
+                M2)
+                    script="dictionary_learning/train_temporal.py"
+                    arm_args=(--temporal r --temp_alpha 0.1)
+                    ;;
+                Tp)
+                    script="dictionary_learning/train_temporal.py"
+                    arm_args=(--temporal p --contrastive --temp_alpha 0.1)
+                    ;;
+                M1)
+                    script="dictionary_learning/train_baseline.py"
+                    arm_args=()
+                    ;;
+                *)
+                    echo "[error] Unknown arm: $arm"
+                    exit 1
+                    ;;
+            esac
+
+            # Baseline evaluation is part of completion.
+            if [ -f "$ckpt" ] &&
+               { [ "$arm" != "M1" ] || [ -f "$eval" ]; }; then
+                echo "[skip] $name"
+                skipped=$((skipped+1))
+                continue
+            fi
+
+            echo "[run ] $name"
+            START=$SECONDS
+
+            uv run --project . python "$script" \
+                "${arm_args[@]}" \
+                --device "{{C_DEVICE}}" \
+                --model "{{C_MODEL}}" \
+                --layer {{C_LAYER}} \
+                --dict-size {{C_DICT_SIZE}} \
+                --k {{C_K}} \
+                --max-steps "$STEPS" \
+                --disable-wandb \
+                --seed "$seed" \
+                --save-path "$OUT" \
+                --run-name "$name" \
+                > "$logfile" 2>&1
+
+            rc=$?
+            WALL=$((SECONDS - START))
+
+            if [ "$rc" -eq 0 ] &&
+               [ -f "$ckpt" ] &&
+               { [ "$arm" != "M1" ] || [ -f "$eval" ]; }; then
+                st=ok
+                ran=$((ran+1))
+            else
+                st="FAIL(rc=$rc)"
+                failed=$((failed+1))
+                echo "       ^ failed; last lines:"
+                tail -5 "$logfile" | sed 's/^/         /'
+            fi
+
+            printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+                "$name" "$arm" "$seed" "$STEPS" "$WALL" "$st" \
+                "$(date -Iseconds)" >> "$LOG"
+
+            echo "       $st ${WALL}s"
+        done
+    done
+
+    echo
+    echo "pod $POD_ID/$N_PODS, arms [$ARMS], seeds [$SEEDS]"
+    echo "$ran ran, $skipped skipped, $failed failed"
+    echo "Log: $LOG"
+
+    [ "$failed" -eq 0 ]
+
+# Run G2 seed pairing gate
+g2-pairing root=".":
+    uv run python -I scripts/g2_pairing.py "{{root}}"
+
+# Run G3 seed pairing gate
+g3-project first_wall second_wall price="2.09" pods="2":
+    uv run python -I scripts/g3_project.py {{first_wall}} {{second_wall}} {{price}} {{pods}}
 
 # Activation reuse
 ensure-acts-a:
@@ -129,14 +378,17 @@ ensure-acts-a:
 ensure-acts-b:
     @if [ ! -f data/acts_b_320x25.pt ]; then just collect-b; fi
 
-ensure-activations: ensure-acts-a ensure-acts-b
+ensure-acts-c:
+    @if [ ! -f data/acts_c.pt ]; then just collect-c; fi
+
+ensure-activations: ensure-acts-a ensure-acts-b ensure-acts-c
 
 activations: ensure-activations
 
 # Activation refresh
 refresh-resources: hf-saes-ckpt hf-gemmascope-ckpt
 
-refresh-activations: collect-a collect-b
+refresh-activations: collect-a collect-b collect-c
 
 refresh-all: refresh-resources refresh-activations
 
@@ -237,6 +489,25 @@ profile-b4: check-inputs check-acts-b
 # Experiment C: run one target per seed, for example:
 #   just train-c 0
 #   just train-c 1
+
+# Experiment C2: block FVE against matched M1 checkpoints.
+experiment-c:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    mkdir -p results/experiment-c-fve
+
+    for seed in 0 2; do
+        echo "=== Experiment C FVE: seed $seed ==="
+
+        uv run python scripts/block_fve.py \
+            --acts data/acts_c.pt \
+            --tsae ../checkpoints-smoke/T_seed$seed/trainer_0/ae.pt \
+            --baseline ../checkpoints-smoke/M1_seed$seed/trainer_0/ae.pt \
+            --gap-threshold 0.08 \
+            --fve-ref 0.772 \
+            2>&1 | tee results/experiment-c-fve/seed-$seed.log
+    done
 
 
 # Pipelines (acquire missing prerequisites)

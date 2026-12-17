@@ -1,0 +1,4 @@
+run	arm	seed	steps	wall_s	status	finished_at
+M1_seed2	M1	2	40000	11	FAIL(rc=1)	2026-12-17T18:25:42+00:00
+M1_seed2	M1	2	40000	402	FAIL(rc=0)	2026-12-17T18:36:03+00:00
+M1_seed2	M1	2	40000	578	FAIL(rc=0)	2026-12-17T18:51:37+00:00
